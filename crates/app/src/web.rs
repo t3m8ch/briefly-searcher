@@ -1,6 +1,6 @@
 //! Веб-админка только для чтения: `GET /` — страница, `GET /status` — фрагмент
 //! сводки, который страница через HTMX запрашивает раз в секунду,
-//! `GET /search` — поиск по статьям.
+//! `GET /search` — поиск по статьям, `GET /articles/{id}` — чтение статьи.
 
 mod search;
 mod view;
@@ -84,6 +84,7 @@ pub async fn router(storage: Storage, channel: String) -> anyhow::Result<Router>
         .route("/", get(page))
         .route("/status", get(status))
         .route("/search", get(search::page))
+        .route("/articles/{id}", get(search::article))
         .route("/htmx.min.js", get(htmx))
         .layer(middleware::from_fn(require_loopback_host))
         .with_state(WebState {

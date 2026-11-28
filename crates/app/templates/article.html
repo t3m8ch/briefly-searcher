@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ title }} · Briefly Searcher</title>
+<style>
+  :root { color-scheme: light dark; }
+  main { max-width: 44rem; margin: 2rem auto; padding: 0 1rem; font: 1rem/1.6 system-ui, sans-serif; }
+  article { overflow-wrap: anywhere; }
+  .article-text { white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<main>
+<nav><a href="/search">Поиск по статьям</a></nav>
+<article>
+  <h1>{{ title }}</h1>
+  <time datetime="{{ date }}">{{ date }}</time>
+  {% if incomplete %}<p>В архиве есть не все части этой статьи.</p>{% endif %}
+  <p class="article-text">{{ text }}</p>
+</article>
+</main>
+</body>
+</html>
