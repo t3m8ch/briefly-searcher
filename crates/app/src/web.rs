@@ -1,10 +1,14 @@
 //! Веб-админка только для чтения: `GET /` — страница, `GET /status` — фрагмент
-//! сводки, который страница через HTMX запрашивает раз в секунду.
+//! сводки, который страница через HTMX запрашивает раз в секунду,
+//! `GET /search` — поиск по статьям.
 
+mod search;
 mod view;
 
 use std::net::IpAddr;
-use std::time::Duration;
+use std::time::{Duration, Instant};
+
+use anyhow::Context;
 
 use askama::Template;
 use axum::Router;
@@ -13,6 +17,7 @@ use axum::http::{StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::get;
+use briefly_searcher_search::{Article, ArticleIndex};
 use briefly_searcher_storage::Storage;
 use tokio::net::TcpListener;
 use tower_http::timeout::TimeoutLayer;
@@ -30,30 +35,62 @@ pub async fn serve(
     storage: Storage,
     channel: String,
     shutdown: impl Future<Output = ()> + Send + 'static,
-) -> std::io::Result<()> {
-    let app = router(storage, channel).layer(TimeoutLayer::with_status_code(
-        StatusCode::SERVICE_UNAVAILABLE,
-        REQUEST_TIMEOUT,
-    ));
+) -> anyhow::Result<()> {
+    let app = router(storage, channel)
+        .await?
+        .layer(TimeoutLayer::with_status_code(
+            StatusCode::SERVICE_UNAVAILABLE,
+            REQUEST_TIMEOUT,
+        ));
     axum::serve(listener, app)
         .with_graceful_shutdown(shutdown)
-        .await
+        .await?;
+    Ok(())
 }
 
 #[derive(Clone)]
 struct WebState {
     storage: Storage,
     channel: String,
+    search_index: ArticleIndex,
 }
 
-/// Роутер админки над хранилищем; channel — имя Telegram-канала без @.
-pub fn router(storage: Storage, channel: String) -> Router {
-    Router::new()
+/// Роутер над хранилищем и поисковым снимком на момент запуска.
+/// `channel` — имя Telegram-канала без @.
+pub async fn router(storage: Storage, channel: String) -> anyhow::Result<Router> {
+    let started = Instant::now();
+    let articles = storage
+        .load_articles_for_index()
+        .await
+        .context("чтение статей для поиска")?;
+    let count = articles.len();
+    let search_index = tokio::task::spawn_blocking(move || {
+        ArticleIndex::build(articles.iter().map(|row| Article {
+            id: row.id,
+            title: row.title.as_deref(),
+            search_text: &row.search_text,
+            published_at: row.published_at,
+        }))
+    })
+    .await
+    .context("задача построения поискового индекса")?
+    .context("построение поискового индекса")?;
+    tracing::info!(
+        articles = count,
+        elapsed_ms = started.elapsed().as_millis(),
+        "поисковый индекс готов"
+    );
+    Ok(Router::new()
         .route("/", get(page))
         .route("/status", get(status))
+        .route("/search", get(search::page))
         .route("/htmx.min.js", get(htmx))
         .layer(middleware::from_fn(require_loopback_host))
-        .with_state(WebState { storage, channel })
+        .with_state(WebState {
+            storage,
+            channel,
+            search_index,
+        }))
 }
 
 /// htmx 2.0.11, вшитый в бинарник: релиз — это бинарник и окружение, без CDN.
@@ -74,15 +111,17 @@ struct StatusFragment {
 }
 
 async fn page(State(state): State<WebState>) -> Response {
-    summary_view(&state)
-        .await
-        .map_or_else(|response| response, |s| render(Page { s }))
+    summary_view(&state).await.map_or_else(
+        |response| response,
+        |s| render(Page { s }, "сводка недоступна"),
+    )
 }
 
 async fn status(State(state): State<WebState>) -> Response {
-    summary_view(&state)
-        .await
-        .map_or_else(|response| response, |s| render(StatusFragment { s }))
+    summary_view(&state).await.map_or_else(
+        |response| response,
+        |s| render(StatusFragment { s }, "сводка недоступна"),
+    )
 }
 
 /// Сводка для шаблона; при ошибке хранилища — готовый ответ 5xx.
@@ -139,12 +178,16 @@ fn is_loopback_host(host: &str) -> bool {
             || name.parse::<IpAddr>().is_ok_and(|ip| ip.is_loopback()))
 }
 
-fn render(template: impl Template) -> Response {
+fn telegram_message_url(channel: &str, id: i64) -> String {
+    format!("https://t.me/{channel}/{id}")
+}
+
+fn render(template: impl Template, error_message: &'static str) -> Response {
     match template.render() {
         Ok(html) => Html(html).into_response(),
         Err(error) => {
-            tracing::error!(%error, "не удалось отрендерить шаблон админки");
-            unavailable()
+            tracing::error!(%error, "не удалось отрендерить HTML-шаблон");
+            (StatusCode::INTERNAL_SERVER_ERROR, error_message).into_response()
         }
     }
 }

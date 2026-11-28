@@ -290,7 +290,7 @@ impl NormalizerView {
                         .iter()
                         .map(|&id| ArticlePartView {
                             id,
-                            url: format!("https://t.me/{channel}/{id}"),
+                            url: super::telegram_message_url(channel, id),
                         })
                         .collect(),
                 })
