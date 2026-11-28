@@ -1,0 +1,37 @@
+@startuml
+!pragma layout smetana
+skinparam monochrome true
+skinparam shadowing false
+title Briefly Searcher: компоненты
+
+actor "Оператор" as operator
+cloud "Telegram\nПубличная веб-лента t.me/s" as feed
+
+database "PostgreSQL" as db
+
+package "crates/app · бинарник briefly-searcher" {
+  component "loader\napp/src/loader.rs" as loader
+  component "normalizer\napp/src/normalizer.rs" as runner
+  component "web\napp/src/web.rs" as web
+}
+
+component "telegram\nИстория и разбор HTML" as telegram
+component "normalizer\nЧистые правила склейки" as rules
+component "storage\nSQL и миграции" as storage
+
+operator --> web : браузер / HTTP
+loader ..> telegram : страницы истории
+telegram --> feed : HTTPS
+runner ..> telegram : разбор HTML
+runner ..> rules : правила склейки
+loader ..> storage : запись блоков
+runner ..> storage : пересчёт
+web ..> storage : сводка
+storage --> db : SQL
+
+legend bottom
+  loader, normalizer и web запускаются отдельно.
+  Загрузчик и нормализатор обмениваются данными через БД.
+  Стрелки показывают использование компонентов, а не полный граф Cargo.
+endlegend
+@enduml

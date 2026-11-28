@@ -1,0 +1,49 @@
+@startuml
+skinparam monochrome true
+skinparam shadowing false
+hide footbox
+title От страницы Telegram до статей в PostgreSQL
+
+participant "Telegram\nвеб-лента" as feed
+participant "loader" as loader
+database "PostgreSQL\nчерез storage" as db
+participant "normalizer\nпроцесс" as runner
+participant "telegram\nparse_message" as parser
+participant "normalizer\nчистая функция normalize" as rules
+
+== Загрузка одного прохода ==
+loop От новых блоков к старым
+  loader -> feed : GET страницы (before)
+  feed --> loader : блоки HTML
+  alt Страница непустая и не достигла прежней границы
+    loader -> db : save_page: добавить блоки в raw_posts
+    loader -> loader : before = минимальный ID страницы
+  else Пустая страница или достигнута прежняя граница
+    loader -> db : finish_pass: сохранить страницу и обновить\nnewest_fetched_id = max(raw_posts.message_id)
+  end
+end
+note over loader, db
+  До finish_pass новые блоки могут уже быть в raw_posts,
+  но граница завершённой истории ещё не сдвинулась.
+end note
+
+== Независимый опрос нормализатора ==
+runner -> db : прочитать newest_fetched_id и normalized_up_to
+alt Старт процесса или граница выросла
+  runner -> db : normalization_input(newest_fetched_id)
+  db --> runner : блоки с ID <= границы (пусто при NULL)
+  runner -> parser : разобрать каждый блок
+  parser --> runner : ParsedMessage[]
+  runner -> rules : пересчитать весь срез
+  rules --> runner : посты и статьи
+  group Одна транзакция replace_normalized
+    runner -> db : заменить articles и posts, записать normalized_up_to
+  end
+else Граница не выросла
+  runner -> runner : пропустить пересчёт
+end
+note over db, runner
+  При ошибке разбора или записи прежний результат сохраняется.
+  Нормализатор пытается записать ошибку и повторяет на следующем опросе.
+end note
+@enduml

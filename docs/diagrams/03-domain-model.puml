@@ -1,0 +1,47 @@
+@startuml
+skinparam monochrome true
+skinparam shadowing false
+hide empty methods
+title Блок веб-ленты, пост и статья
+
+class "Блок веб-ленты" as Block <<raw_posts>> {
+  message_id
+  payload
+}
+class "Пост" as Post <<posts>> {
+  message_id
+  article_id
+  {field} part_no : int [0..1]
+  text
+}
+class "Статья" as Article <<articles>> {
+  id
+  {field} title : text [0..1]
+  search_text
+  status : Статус статьи
+  {field} declared_parts : int [0..1]
+}
+enum "Статус статьи" as Status {
+  single
+  complete
+  incomplete
+}
+
+Block "1" -- "0..1" Post : даёт при нормализации >
+Post "1..*" -- "1" Article : входит в >
+Article ..> Status
+
+note left of Block
+  Альбом в веб-ленте — один блок с ID первой фотографии.
+  С общей подписью он даёт один пост, а не по посту на каждое фото.
+end note
+note left of Post
+  Опросы, служебные сообщения и блоки
+  без видимого текста не дают постов.
+end note
+note right of Article
+  ID статьи — ID её первого поста в собранных данных.
+  У неполной статьи не хватает частей или есть пропуск в номерах.
+  Повторная публикация образует отдельную статью.
+end note
+@enduml
