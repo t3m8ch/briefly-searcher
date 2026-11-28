@@ -12,6 +12,7 @@
   input { flex: 1; min-width: 10rem; }
   input, button { font: inherit; padding: .35rem .6rem; }
   li { margin: .75rem 0; overflow-wrap: anywhere; }
+  .part-links a { display: inline-block; margin-inline-end: .75rem; }
   time { display: block; font-size: .875rem; }
 </style>
 </head>
@@ -30,7 +31,15 @@
   {% else %}
   <ol>
     {% for hit in results %}
-    <li><a href="{{ hit.url }}">{{ hit.label }}</a><time datetime="{{ hit.date }}">{{ hit.date }}</time></li>
+    <li>
+      <a href="/articles/{{ hit.id }}">{{ hit.label }}</a>
+      <time datetime="{{ hit.date }}">{{ hit.date }}</time>
+      {% if !hit.parts.is_empty() %}
+      <div class="part-links" aria-label="Ссылки на посты в Telegram">
+        {% for part in hit.parts %}<a href="{{ part.url }}">{{ part.label }}</a>{% endfor %}
+      </div>
+      {% endif %}
+    </li>
     {% endfor %}
   </ol>
   {% endif %}

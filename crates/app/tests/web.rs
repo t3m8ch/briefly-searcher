@@ -537,20 +537,25 @@ async fn publish_search_fixture(pool: &PgPool, articles: Vec<Article>, posts: Ve
 #[sqlx::test(migrator = "briefly_searcher_storage::MIGRATOR")]
 async fn search_finds_an_article_by_its_second_part_regardless_of_case(pool: PgPool) {
     insert_messages(&pool, &[101, 102]).await;
-    let mut article = search_article(101, "Через пролив\nИз порта вышел ледокол");
+    let mut article = search_article(
+        101,
+        "Через пролив\n\nНачало рейса\n\nИз порта вышел ледокол <примечание>",
+    );
     article.title = Some("Через пролив".into());
     article.status = ArticleStatus::Complete;
     article.declared_parts = Some(2);
-    let posts = [(101, 1, "Через пролив"), (102, 2, "Из порта вышел ледокол")].map(
-        |(message_id, part_no, text)| Post {
-            message_id,
-            article_id: 101,
-            part_no: Some(part_no),
-            text: text.into(),
-            published_at: article.published_at,
-            forwarded_from: None,
-        },
-    );
+    let posts = [
+        (101, 1, "Начало рейса"),
+        (102, 2, "Из порта вышел ледокол <примечание>"),
+    ]
+    .map(|(message_id, part_no, text)| Post {
+        message_id,
+        article_id: 101,
+        part_no: Some(part_no),
+        text: text.into(),
+        published_at: article.published_at,
+        forwarded_from: None,
+    });
     publish_search_fixture(&pool, vec![article], Vec::from(posts)).await;
 
     let (status, body) = get(
@@ -560,10 +565,28 @@ async fn search_finds_an_article_by_its_second_part_regardless_of_case(pool: PgP
     .await;
 
     assert_eq!(status, StatusCode::OK);
-    assert!(body.contains("Через пролив"), "{body}");
-    assert_eq!(body.matches("https://t.me/brieflyru/101").count(), 1);
-    assert!(!body.contains("https://t.me/brieflyru/102"), "{body}");
+    assert!(
+        body.contains(r#"<a href="/articles/101">Через пролив</a>"#),
+        "{body}"
+    );
+    let first = body
+        .find(r#"href="https://t.me/brieflyru/101">Часть 1</a>"#)
+        .expect(&body);
+    let second = body
+        .find(r#"href="https://t.me/brieflyru/102">Часть 2</a>"#)
+        .expect(&body);
+    assert!(first < second, "{body}");
     assert!(body.contains("2026-11-01"), "{body}");
+
+    let (status, body) = get(&pool, "/articles/101").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains(r#"<h1>Через пролив</h1>"#), "{body}");
+    assert!(
+        body.contains("Начало рейса\n\nИз порта вышел ледокол &#60;примечание&#62;"),
+        "{body}"
+    );
+    assert!(!body.contains("Через пролив\n\nНачало рейса"), "{body}");
+    assert_eq!(get(&pool, "/articles/999").await.0, StatusCode::NOT_FOUND);
 }
 
 #[sqlx::test(migrator = "briefly_searcher_storage::MIGRATOR")]
@@ -584,11 +607,11 @@ async fn search_requires_all_words_and_ranks_matches_instead_of_sorting_by_id(po
     .await;
     let (status, body) = get(&pool, "/search?q=icebreaker%3A+port").await;
     assert_eq!(status, StatusCode::OK);
-    let first = body.find("https://t.me/brieflyru/202").expect(&body);
-    let second = body.find("https://t.me/brieflyru/201").expect(&body);
+    let first = body.find("/articles/202").expect(&body);
+    let second = body.find("/articles/201").expect(&body);
     assert!(first < second, "{body}");
     assert!(body.contains(">port icebreaker</a>"), "{body}");
-    assert!(!body.contains("https://t.me/brieflyru/203"), "{body}");
+    assert!(!body.contains("/articles/203"), "{body}");
 }
 
 #[sqlx::test(migrator = "briefly_searcher_storage::MIGRATOR")]
@@ -607,7 +630,7 @@ async fn search_distinguishes_no_matches_from_an_empty_query(pool: PgPool) {
         assert_eq!(response.status(), StatusCode::OK);
         let body = body_text(response).await;
         assert!(body.contains("<form"), "{body}");
-        assert!(!body.contains("https://t.me/brieflyru/301"), "{body}");
+        assert!(!body.contains("/articles/301"), "{body}");
         assert_eq!(body.contains("Ничего не найдено."), no_matches, "{body}");
     }
 }

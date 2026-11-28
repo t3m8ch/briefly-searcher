@@ -6,7 +6,7 @@
 mod normalization;
 mod search;
 pub use normalization::{NormalizerLock, NormalizerState};
-pub use search::SearchArticle;
+pub use search::{ArticleForReading, ArticlePartLink, SearchArticle};
 
 use chrono::{DateTime, Utc};
 use sqlx::migrate::{MigrateError, Migrator};
