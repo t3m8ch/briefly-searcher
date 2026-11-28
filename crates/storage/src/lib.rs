@@ -4,7 +4,9 @@
 //! crates вызывают функции этого crate и сами SQL не пишут.
 
 mod normalization;
+mod search;
 pub use normalization::{NormalizerLock, NormalizerState};
+pub use search::SearchArticle;
 
 use chrono::{DateTime, Utc};
 use sqlx::migrate::{MigrateError, Migrator};

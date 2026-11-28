@@ -6,6 +6,7 @@ publish.workspace = true
 
 [dependencies]
 briefly-searcher-normalizer.workspace = true
+briefly-searcher-search.workspace = true
 briefly-searcher-storage.workspace = true
 briefly-searcher-telegram.workspace = true
 anyhow.workspace = true
@@ -15,6 +16,7 @@ chrono.workspace = true
 clap.workspace = true
 dotenvy.workspace = true
 envconfig.workspace = true
+serde.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 tower-http.workspace = true

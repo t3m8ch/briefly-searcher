@@ -4,7 +4,9 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
 use axum::response::Response;
 use briefly_searcher::web;
+use briefly_searcher_normalizer::{Article, ArticleStatus, Normalized, Post};
 use briefly_searcher_storage::Storage;
+use chrono::{DateTime, Utc};
 use http_body_util::BodyExt;
 use sqlx::PgPool;
 use tower::ServiceExt;
@@ -25,8 +27,14 @@ async fn request(pool: &PgPool, request: axum::http::request::Builder) -> (Statu
 }
 
 async fn send(pool: &PgPool, request: axum::http::request::Builder) -> Response {
-    web::router(Storage::from_pool(pool.clone()), "brieflyru".into())
-        .oneshot(request.body(Body::empty()).unwrap())
+    let app = web::router(Storage::from_pool(pool.clone()), "brieflyru".into())
+        .await
+        .unwrap();
+    send_to(app, request).await
+}
+
+async fn send_to(app: axum::Router, request: axum::http::request::Builder) -> Response {
+    app.oneshot(request.body(Body::empty()).unwrap())
         .await
         .unwrap()
 }
@@ -490,11 +498,116 @@ async fn normalizer_links_all_parts_of_incomplete_article(pool: PgPool) {
 
 #[sqlx::test(migrator = "briefly_searcher_storage::MIGRATOR")]
 async fn status_answers_5xx_when_storage_fails(pool: PgPool) {
-    // htmx 2 не вставляет ответы 4xx/5xx: на экране останутся последние данные.
+    let app = web::router(Storage::from_pool(pool.clone()), "brieflyru".into())
+        .await
+        .unwrap();
+    // Имитируем отказ БД после запуска. HTMX оставит на экране последние данные.
     pool.close().await;
 
-    let (status, body) = get(&pool, "/status").await;
+    let response = send_to(
+        app,
+        Request::get("/status").header(header::HOST, "localhost"),
+    )
+    .await;
+    let status = response.status();
+    let body = body_text(response).await;
 
     assert!(status.is_server_error(), "{status}");
     assert!(!body.contains("briefly-searcher loader"), "{body}");
+}
+
+fn search_article(id: i64, text: &str) -> Article {
+    Article {
+        id,
+        title: None,
+        search_text: text.into(),
+        status: ArticleStatus::Single,
+        declared_parts: None,
+        published_at: "2026-11-01T00:00:00Z".parse::<DateTime<Utc>>().unwrap(),
+    }
+}
+
+async fn publish_search_fixture(pool: &PgPool, articles: Vec<Article>, posts: Vec<Post>) {
+    Storage::from_pool(pool.clone())
+        .replace_normalized(&Normalized { articles, posts }, None, Utc::now(), 0)
+        .await
+        .unwrap();
+}
+
+#[sqlx::test(migrator = "briefly_searcher_storage::MIGRATOR")]
+async fn search_finds_an_article_by_its_second_part_regardless_of_case(pool: PgPool) {
+    insert_messages(&pool, &[101, 102]).await;
+    let mut article = search_article(101, "Через пролив\nИз порта вышел ледокол");
+    article.title = Some("Через пролив".into());
+    article.status = ArticleStatus::Complete;
+    article.declared_parts = Some(2);
+    let posts = [(101, 1, "Через пролив"), (102, 2, "Из порта вышел ледокол")].map(
+        |(message_id, part_no, text)| Post {
+            message_id,
+            article_id: 101,
+            part_no: Some(part_no),
+            text: text.into(),
+            published_at: article.published_at,
+            forwarded_from: None,
+        },
+    );
+    publish_search_fixture(&pool, vec![article], Vec::from(posts)).await;
+
+    let (status, body) = get(
+        &pool,
+        "/search?q=%D0%9B%D0%95%D0%94%D0%9E%D0%9A%D0%9E%D0%9B",
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("Через пролив"), "{body}");
+    assert_eq!(body.matches("https://t.me/brieflyru/101").count(), 1);
+    assert!(!body.contains("https://t.me/brieflyru/102"), "{body}");
+    assert!(body.contains("2026-11-01"), "{body}");
+}
+
+#[sqlx::test(migrator = "briefly_searcher_storage::MIGRATOR")]
+async fn search_requires_all_words_and_ranks_matches_instead_of_sorting_by_id(pool: PgPool) {
+    insert_messages(&pool, &[201, 202, 203]).await;
+    publish_search_fixture(
+        &pool,
+        vec![
+            search_article(
+                201,
+                "icebreaker made a routine voyage and met several vessels outside the port",
+            ),
+            search_article(202, "port icebreaker"),
+            search_article(203, "icebreaker"),
+        ],
+        vec![],
+    )
+    .await;
+    let (status, body) = get(&pool, "/search?q=icebreaker%3A+port").await;
+    assert_eq!(status, StatusCode::OK);
+    let first = body.find("https://t.me/brieflyru/202").expect(&body);
+    let second = body.find("https://t.me/brieflyru/201").expect(&body);
+    assert!(first < second, "{body}");
+    assert!(body.contains(">port icebreaker</a>"), "{body}");
+    assert!(!body.contains("https://t.me/brieflyru/203"), "{body}");
+}
+
+#[sqlx::test(migrator = "briefly_searcher_storage::MIGRATOR")]
+async fn search_distinguishes_no_matches_from_an_empty_query(pool: PgPool) {
+    insert_messages(&pool, &[301]).await;
+    publish_search_fixture(&pool, vec![search_article(301, "icebreaker")], vec![]).await;
+    let app = web::router(Storage::from_pool(pool), "brieflyru".into())
+        .await
+        .unwrap();
+    for (uri, no_matches) in [("/search?q=unknown", true), ("/search?q=+", false)] {
+        let response = send_to(
+            app.clone(),
+            Request::get(uri).header(header::HOST, "localhost"),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = body_text(response).await;
+        assert!(body.contains("<form"), "{body}");
+        assert!(!body.contains("https://t.me/brieflyru/301"), "{body}");
+        assert_eq!(body.contains("Ничего не найдено."), no_matches, "{body}");
+    }
 }
