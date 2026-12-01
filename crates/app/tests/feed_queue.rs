@@ -8,9 +8,11 @@ use std::time::Duration;
 
 use axum::{Router, http::StatusCode, routing::get};
 use briefly_searcher::clock::SystemClock;
+use briefly_searcher::laravel_admin::AdminWeb;
 use briefly_searcher::loader::{Loader, Settings};
 use briefly_searcher_storage::Storage;
 use chrono::{TimeDelta, Utc};
+use laravel::testing::MakesHttpRequests;
 use sqlx::{ConnectOptions, PgPool};
 use support::{FeedServer, Reply, fixtures};
 use tokio::{net::TcpListener, process::Command, sync::oneshot};
@@ -398,12 +400,24 @@ async fn legacy_pass_resumes_and_retries_the_last_page_after_boundary_rollback(p
     let server = FeedServer::start([(Some(10), Reply::page(fixtures::BEFORE_10))]).await;
     let laravel = Laravel::new(&pool, server.base_url());
     laravel.migrate().await;
+    let app = laravel::Application::configure()
+        .for_testing(env!("CARGO_MANIFEST_DIR"))
+        .with_env("DATABASE_URL", &laravel.database_url)
+        .with_providers(|providers| {
+            providers.add(AdminWeb);
+        })
+        .create();
     // Сбой на UPDATE границы, после INSERT блоков последней страницы.
     sqlx::query("ALTER TABLE ingestion_state ADD CONSTRAINT reject_boundary CHECK (newest_fetched_id <> 29)")
         .execute(&pool).await.unwrap();
     laravel.tick(&pool).await;
     laravel.work().await;
     assert_eq!(count(&pool, "SELECT count(*) FROM failed_jobs").await, 1);
+    app.get("/status")
+        .await
+        .assert_ok()
+        .assert_see("ошибка загрузки")
+        .assert_see("reject_boundary");
     assert_eq!(storage.pass_state().await.unwrap(), legacy_state);
     assert_eq!(
         count(
@@ -436,6 +450,11 @@ async fn legacy_pass_resumes_and_retries_the_last_page_after_boundary_rollback(p
     let state = storage.pass_state().await.unwrap();
     assert_eq!(state.newest_fetched_id, Some(29));
     assert_eq!(state.resume_before, None);
+    app.get("/status")
+        .await
+        .assert_ok()
+        .assert_see("после неё были успешные запросы")
+        .assert_dont_see("ошибка загрузки");
 }
 
 #[sqlx::test(migrator = "briefly_searcher_storage::MIGRATOR")]

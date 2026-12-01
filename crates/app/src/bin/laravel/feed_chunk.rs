@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use briefly_searcher::feed_timing::FeedTiming;
 use briefly_searcher_storage::{FeedScheduleState, RawMessage, Storage};
 use briefly_searcher_telegram::{
     HistoryError, HistorySource, MAX_PAGE_SIZE, WebFeed, WebFeedSettings,
@@ -23,10 +24,6 @@ struct FeedConfig {
     channel: String,
     #[env("TELEGRAM_FEED_BASE_URL", default = "https://t.me")]
     base_url: String,
-    #[env("POLL_INTERVAL_SECS", default = 600)]
-    poll_interval_secs: u32,
-    #[env("REQUEST_DELAY_SECS", default = 2)]
-    request_delay_secs: u32,
     #[env("FLOOD_WAIT_SECS", default = 60)]
     flood_wait_secs: u32,
 }
@@ -39,26 +36,21 @@ pub fn schedule(schedule: &mut Schedule) {
         .when(feed_is_due);
 }
 
-async fn feed_is_due(config: Section<FeedConfig>) -> laravel::Result<bool> {
+async fn feed_is_due(
+    config: Section<FeedConfig>,
+    timing: Section<FeedTiming>,
+) -> laravel::Result<bool> {
     let storage = Storage::connect(&config.database_url).await?;
-    Ok(due_pass(&storage, &config).await?.is_some())
+    Ok(due_pass(&storage, &timing).await?.is_some())
 }
 
 async fn due_pass(
     storage: &Storage,
-    config: &FeedConfig,
+    timing: &FeedTiming,
 ) -> laravel::Result<Option<FeedScheduleState>> {
     let state = storage.feed_schedule_state().await?;
     let now = Utc::now();
-    let request_due = state
-        .last_request_at
-        .map(|last| last + TimeDelta::seconds(config.request_delay_secs.into()));
-    // Без незавершённого прохода последний успешный запрос завершил проход.
-    let poll_due = state
-        .last_successful_request_at
-        .filter(|_| state.resume_before.is_none())
-        .map(|last| last + TimeDelta::seconds(config.poll_interval_secs.into()));
-    let due = state.flood_wait_until.max(request_due).max(poll_due);
+    let due = timing.deadlines(state).due_at();
     Ok(due.is_none_or(|until| until <= now).then_some(state))
 }
 
@@ -67,12 +59,16 @@ pub struct FetchFeedChunk;
 
 #[job(name = "FetchFeedChunk", timeout = 75.seconds())]
 impl FetchFeedChunk {
-    async fn handle(self, config: Section<FeedConfig>) -> laravel::Result<()> {
+    async fn handle(
+        self,
+        config: Section<FeedConfig>,
+        timing: Section<FeedTiming>,
+    ) -> laravel::Result<()> {
         let storage = Storage::connect(&config.database_url).await?;
         let Some(lock) = storage.try_lock_loader().await? else {
             return Ok(());
         };
-        let result = fetch_chunk(&storage, &config).await;
+        let result = fetch_chunk(&storage, &config, &timing).await;
         let release = lock.release().await;
         result?;
         release?;
@@ -80,8 +76,12 @@ impl FetchFeedChunk {
     }
 }
 
-async fn fetch_chunk(storage: &Storage, config: &FeedConfig) -> laravel::Result<()> {
-    let Some(state) = due_pass(storage, config).await? else {
+async fn fetch_chunk(
+    storage: &Storage,
+    config: &FeedConfig,
+    timing: &FeedTiming,
+) -> laravel::Result<()> {
+    let Some(state) = due_pass(storage, timing).await? else {
         return Ok(());
     };
 
@@ -93,7 +93,7 @@ async fn fetch_chunk(storage: &Storage, config: &FeedConfig) -> laravel::Result<
     .map_err(anyhow::Error::from_boxed)?;
     let mut before = state.resume_before;
 
-    let delay = Duration::from_secs(config.request_delay_secs.into());
+    let delay = Duration::from_secs(timing.request_delay_secs.into());
     for index in 0..PAGES_PER_JOB {
         if index > 0 {
             if delay > MAX_IN_JOB_DELAY {

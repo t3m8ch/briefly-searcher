@@ -1,8 +1,9 @@
 //! Что показать по сводке: состояние загрузчика и журнал событий.
 
-use briefly_searcher_storage::AdminSummary;
+use briefly_searcher_storage::{AdminSummary, FeedScheduleState, LaravelAdminSummary};
 use chrono::{DateTime, SecondsFormat, TimeDelta, Utc};
 
+use crate::feed_timing::FeedTiming;
 use crate::loader::{HEARTBEAT_INTERVAL, REQUEST_TIMEOUT};
 
 /// Heartbeat старше этого — загрузчик «не отвечает». Загрузчик пишет heartbeat
@@ -15,6 +16,7 @@ const HEARTBEAT_STALE_AFTER: TimeDelta =
 /// Сводка в виде, готовом для шаблона.
 pub struct StatusView {
     pub now: Moment,
+    pub loader_label: &'static str,
     pub loader: LoaderView,
     pub normalizer: NormalizerView,
     pub history: HistoryView,
@@ -114,8 +116,131 @@ pub struct Note {
 }
 
 impl StatusView {
+    pub fn for_queue(
+        mut snapshot: LaravelAdminSummary,
+        timing: &FeedTiming,
+        channel: &str,
+    ) -> Self {
+        let summary = &mut snapshot.common;
+        let now = summary.now;
+        let deadlines = timing.deadlines(FeedScheduleState {
+            newest_fetched_id: summary.newest_fetched_id,
+            resume_before: summary.pass_reached_id,
+            flood_wait_until: summary.flood_wait_until,
+            last_successful_request_at: summary.last_successful_request_at,
+            last_request_at: snapshot.last_request_at,
+        });
+        if let Some(failure) = snapshot.feed_failure
+            && summary
+                .last_error_at
+                .is_none_or(|at| failure.failed_at >= at)
+        {
+            summary.last_error_at = Some(failure.failed_at);
+            summary.last_error = Some(failure.error);
+        }
+        // В очереди нет heartbeat основного цикла; старое значение может остаться после перехода.
+        summary.last_heartbeat_at = None;
+        summary.next_attempt_at = None;
+        let error_current = summary.last_error_at.is_some_and(|at| {
+            summary
+                .last_successful_request_at
+                .is_none_or(|success| success <= at)
+        });
+        let queued = |tone, title, why| LoaderView { tone, title, why };
+        let due_at = deadlines.due_at();
+        let loader = if deadlines.telegram.is_some_and(|at| at > now) {
+            queued(
+                Tone::Warn,
+                "пауза Telegram",
+                "До окончания FLOOD_WAIT запросов к Telegram не будет.",
+            )
+        } else if snapshot.feed_reserved_at.is_some_and(|at| {
+            (now - at)
+                .to_std()
+                .is_ok_and(|age| age < laravel::queue::LEASE)
+        }) {
+            queued(
+                Tone::Ok,
+                "задача выполняется",
+                "Воркер взял задачу загрузки из очереди.",
+            )
+        } else if error_current {
+            queued(
+                Tone::Bad,
+                "ошибка загрузки",
+                "После ошибки ещё не было успешного запроса. Планировщик проверит, пора ли повторить задачу.",
+            )
+        } else if due_at.is_some_and(|at| at > now) {
+            if due_at == deadlines.poll {
+                queued(
+                    Tone::Idle,
+                    "пауза между проходами",
+                    "Проход завершён. Следующий начнётся после интервала опроса.",
+                )
+            } else {
+                queued(
+                    Tone::Idle,
+                    "пауза между запросами",
+                    "Следующий запрос ждёт окончания настроенной паузы.",
+                )
+            }
+        } else if snapshot.feed_queued {
+            queued(
+                Tone::Idle,
+                "задача в очереди",
+                "Загрузка ждёт свободного воркера.",
+            )
+        } else if summary.pass_reached_id.is_some() {
+            queued(
+                Tone::Idle,
+                "ждёт продолжения",
+                "Прогресс сохранён. Проход продолжится с сохранённой границы.",
+            )
+        } else {
+            queued(
+                Tone::Idle,
+                "ждёт планировщика",
+                "Сейчас нет задачи загрузки в очереди.",
+            )
+        };
+        let next_request_at = due_at.filter(|at| *at > now && Some(*at) != deadlines.telegram);
+        let mut view = Self::build(summary, channel, Some(loader), next_request_at);
+        view.loader_label = "Загрузчик веб-ленты";
+        view.normalizer.activity_label = "Последняя проверка нормализации:";
+        view.normalizer.ready = summary.normalized_up_to.is_some();
+        view.normalizer.publication_status =
+            match (summary.normalized_up_to, summary.newest_fetched_id) {
+                (None, _) => None,
+                (Some(boundary), Some(newest))
+                    if boundary >= newest
+                        && snapshot.normalization_rules_version
+                            == Some(crate::normalizer::RULES_VERSION) =>
+                {
+                    Some("Опубликован свежий результат.")
+                }
+                (Some(_), _) => Some("Опубликованный результат требует пересчёта."),
+            };
+        if summary.normalizer_error_at.is_some_and(|at| {
+            summary
+                .normalizer_recalculation_started_at
+                .is_some_and(|started| started > at)
+        }) {
+            view.normalizer.error = None;
+        }
+        view
+    }
+
     /// Выводит состояние загрузчика, строку истории и журнал из сводки.
     pub fn new(summary: &AdminSummary, channel: &str) -> Self {
+        Self::build(summary, channel, None, None)
+    }
+
+    fn build(
+        summary: &AdminSummary,
+        channel: &str,
+        loader: Option<LoaderView>,
+        next_request_at: Option<DateTime<Utc>>,
+    ) -> Self {
         let now = summary.now;
         let pause_active = summary.flood_wait_until.is_some_and(|until| until > now);
         // Загрузчик не очищает last_error; ошибка прошла, если после неё был успешный запрос.
@@ -130,7 +255,7 @@ impl StatusView {
 
         // Молчащий heartbeat проверяется раньше паузы и ошибки: упавший во время
         // FLOOD_WAIT загрузчик иначе до конца паузы выглядел бы живым.
-        let loader = match summary.last_heartbeat_at {
+        let loader = loader.unwrap_or_else(|| match summary.last_heartbeat_at {
             None => LoaderView {
                 tone: Tone::Idle,
                 title: "ещё не запускался",
@@ -158,9 +283,16 @@ impl StatusView {
                 title: "работает",
                 why: "Процесс жив, основной цикл крутится.",
             },
-        };
+        });
 
         let mut events = Vec::new();
+        if let Some(at) = next_request_at {
+            events.push(JournalEvent::new(
+                at,
+                "Можно отправить следующий запрос к Telegram",
+                Tone::Idle,
+            ));
+        }
         if let Some(until) = summary.flood_wait_until.filter(|_| pause_active) {
             events.push(JournalEvent::new(
                 until,
@@ -227,6 +359,7 @@ impl StatusView {
 
         Self {
             now: Moment::new(now, now),
+            loader_label: "briefly-searcher loader",
             normalizer: NormalizerView::new(summary, channel),
             loader,
             history: HistoryView::new(summary.newest_fetched_id, summary.pass_reached_id),
@@ -247,6 +380,8 @@ impl StatusView {
 
 /// Диагностика нормализатора без управляющих действий.
 pub struct NormalizerView {
+    pub activity_label: &'static str,
+    pub publication_status: Option<&'static str>,
     pub heartbeat: Option<Moment>,
     pub error: Option<String>,
     pub error_at: Option<Moment>,
@@ -276,6 +411,8 @@ pub struct ArticlePartView {
 impl NormalizerView {
     fn new(summary: &AdminSummary, channel: &str) -> Self {
         Self {
+            activity_label: "Heartbeat нормализатора:",
+            publication_status: None,
             articles: summary
                 .incomplete_articles
                 .0

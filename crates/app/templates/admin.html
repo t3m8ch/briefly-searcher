@@ -74,7 +74,7 @@
 <main class="box" id="status" hx-get="/status" hx-trigger="every 1s [nothingSelected()]" hx-swap="innerHTML settle:0ms">
 {%- block status %}
 <div class="t-prompt">$ briefly-searcher status · сводка на {% call moment(s.now) %}{% endcall %}</div>
-<div class="t-status"><span class="t-dot {{ s.loader.tone.class() }}"></span>briefly-searcher loader — <span class="{{ s.loader.tone.class() }}">{{ s.loader.title }}</span></div>
+<div class="t-status"><span class="t-dot {{ s.loader.tone.class() }}"></span>{{ s.loader_label }} — <span class="{{ s.loader.tone.class() }}">{{ s.loader.title }}</span></div>
 <div class="head">
   <span class="t-label">Состояние:</span><span class="t-dim">{{ s.loader.why }}</span>
   <span class="t-label">{{ s.history.label }}:</span><span><b>{{ s.history.main }}</b> <span class="t-dim">— {{ s.history.detail }}</span></span>
@@ -98,13 +98,14 @@
 <h2 class="t-status">Нормализатор</h2>
 {% if !s.normalizer.ready %}<p class="t-dim">Результата ещё нет: первый пересчёт не завершён.</p>{% endif %}
 <div class="head">
-  <span class="t-label">Heartbeat нормализатора:</span>
+  <span class="t-label">{{ s.normalizer.activity_label }}</span>
   {% if let Some(at) = s.normalizer.heartbeat %}<span>{% call moment(at) %}{% endcall %} · {{ at.relative }}</span>{% else %}<span class="t-dim">ещё не запускался</span>{% endif %}
 </div>
 <div class="head">
   <span class="t-label">normalized_up_to:</span>{% if let Some(id) = s.normalizer.boundary %}<span>{{ id }}</span>{% else %}<span class="t-dim">NULL · граница результата ещё не задана</span>{% endif %}
   <span class="t-label">Отставание по ID:</span>{% if let Some(lag) = s.normalizer.lag %}<span>{{ lag }}</span>{% else %}<span class="t-dim">граница загрузки ещё не задана</span>{% endif %}
 </div>
+{% if let Some(message) = s.normalizer.publication_status %}<p>{{ message }}</p>{% endif %}
 {% if s.normalizer.ready %}
 <div class="head">
   <span class="t-label">Последний пересчёт:</span>{% if let Some(at) = s.normalizer.recalculation %}<span>{% call moment(at) %}{% endcall %} · {{ at.relative }}</span>{% else %}<span>—</span>{% endif %}

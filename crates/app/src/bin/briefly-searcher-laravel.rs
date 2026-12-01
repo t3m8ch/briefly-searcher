@@ -2,6 +2,7 @@
 
 use std::process::ExitCode;
 
+use briefly_searcher::laravel_admin::AdminWeb;
 use briefly_searcher::laravel_search::SearchWeb;
 
 #[path = "laravel/feed_chunk.rs"]
@@ -15,6 +16,7 @@ fn main() -> ExitCode {
             config.discover(env!("CARGO_CRATE_NAME"), env);
         })
         .with_providers(|providers| {
+            providers.add(AdminWeb);
             providers.add(SearchWeb::new(serving_http()));
         })
         .with_migrations(laravel::db::migrations!("database/migrations"))

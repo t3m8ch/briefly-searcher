@@ -3,8 +3,10 @@
 //! Здесь живут схема, миграции (`migrations/`) и все SQL-запросы. Остальные
 //! crates вызывают функции этого crate и сами SQL не пишут.
 
+mod laravel_admin;
 mod normalization;
 mod search;
+pub use laravel_admin::{LaravelAdminSummary, QueueFailure};
 pub use normalization::{NormalizationPublication, NormalizerLock, NormalizerState};
 pub use search::{ArticleForReading, ArticlePartLink, SearchArticle};
 
@@ -324,6 +326,12 @@ impl Storage {
 
     /// Собирает сводку для веб-админки.
     pub async fn admin_summary(&self) -> Result<AdminSummary, Error> {
+        Self::read_admin_summary(&self.pool).await
+    }
+
+    async fn read_admin_summary(
+        executor: impl sqlx::PgExecutor<'_>,
+    ) -> Result<AdminSummary, Error> {
         // Один оператор видит один снимок данных (READ COMMITTED), поэтому
         // счётчик и граница прохода не разойдутся посреди сохранения страницы.
         let summary = sqlx::query_as!(
@@ -370,7 +378,7 @@ impl Storage {
             FROM ingestion_state i CROSS JOIN worker_state w CROSS JOIN normalizer_state n
             "#
         )
-        .fetch_one(&self.pool)
+        .fetch_one(executor)
         .await?;
         Ok(summary)
     }

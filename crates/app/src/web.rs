@@ -3,7 +3,7 @@
 //! `GET /search` — поиск по статьям, `GET /articles/{id}` — чтение статьи.
 
 mod search;
-mod view;
+pub(crate) mod view;
 
 use std::net::IpAddr;
 use std::time::{Duration, Instant};
@@ -100,15 +100,15 @@ const HTMX: &str = include_str!("../assets/htmx.min.js");
 /// Страница целиком.
 #[derive(Template)]
 #[template(path = "admin.html")]
-struct Page {
-    s: StatusView,
+pub(crate) struct Page {
+    pub(crate) s: StatusView,
 }
 
 /// Фрагмент сводки: блок `status` того же шаблона, что и страница.
 #[derive(Template)]
 #[template(path = "admin.html", block = "status")]
-struct StatusFragment {
-    s: StatusView,
+pub(crate) struct StatusFragment {
+    pub(crate) s: StatusView,
 }
 
 async fn page(State(state): State<WebState>) -> Response {
@@ -136,11 +136,12 @@ async fn summary_view(state: &WebState) -> Result<StatusView, Response> {
     }
 }
 
-async fn htmx() -> impl IntoResponse {
+pub(crate) async fn htmx() -> Response {
     (
         [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
         HTMX,
     )
+        .into_response()
 }
 
 /// Пропускает только запросы к `localhost` и loopback-адресам — защита от DNS
@@ -158,7 +159,7 @@ async fn require_loopback_host(request: Request, next: Next) -> Response {
 }
 
 /// `localhost` или loopback-адрес, с портом или без: `127.0.0.1:3000`, `[::1]:3000`.
-fn is_loopback_host(host: &str) -> bool {
+pub(crate) fn is_loopback_host(host: &str) -> bool {
     let (name, port) = match host.strip_prefix('[') {
         // IPv6 в квадратных скобках.
         Some(rest) => match rest.split_once(']') {
@@ -183,7 +184,7 @@ fn telegram_message_url(channel: &str, id: i64) -> String {
     format!("https://t.me/{channel}/{id}")
 }
 
-fn render(template: impl Template, error_message: &'static str) -> Response {
+pub(crate) fn render(template: impl Template, error_message: &'static str) -> Response {
     match template.render() {
         Ok(html) => Html(html).into_response(),
         Err(error) => {
@@ -194,6 +195,6 @@ fn render(template: impl Template, error_message: &'static str) -> Response {
 }
 
 /// Ответ 5xx: HTMX 2 его не вставляет, и на экране остаются последние данные.
-fn unavailable() -> Response {
+pub(crate) fn unavailable() -> Response {
     (StatusCode::INTERNAL_SERVER_ERROR, "сводка недоступна").into_response()
 }
