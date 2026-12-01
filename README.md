@@ -6,9 +6,9 @@ Briefly Searcher — поиск по каналу @brieflyru. План — [docs
 
 - `crates/telegram` — доступ к Telegram: источник истории на веб-ленте `t.me/s` (записанные страницы для тестов — в `tests/fixtures/`);
 - `crates/normalizer` — чистые правила постов и склейки составных статей;
-- `crates/storage` — PostgreSQL: схема, миграции и все SQL-запросы;
+- `crates/storage` — SQLx-запросы к PostgreSQL и историческая схема для тестов;
 - `crates/search` — индекс Tantivy и поиск по готовым статьям;
-- `crates/app` — бинарник `briefly-searcher` с командами и веб-админкой (`src/web`, шаблон `templates/admin.html`, вшитый htmx 2.0.11 в `assets/`).
+- `crates/app` — `briefly-searcher-laravel` с миграциями в `database/migrations` и прежний `briefly-searcher` с загрузчиком, нормализатором и веб-админкой.
 
 ## Разработка
 
@@ -34,7 +34,6 @@ just check                   # проверить компиляцию всех 
 just test                    # тесты #[sqlx::test] создают временные БД через DATABASE_URL
 just clippy                  # проверить код Clippy
 just fmt                     # проверить форматирование
-target/debug/briefly-searcher migrate  # применить миграции к БД из DATABASE_URL
 target/debug/briefly-searcher loader   # загружать веб-ленту в raw_posts
 target/debug/briefly-searcher normalizer # пересчитывать посты и статьи
 target/debug/briefly-searcher web      # админка на http://127.0.0.1:3000
@@ -61,6 +60,21 @@ target/debug/briefly-searcher web      # админка на http://127.0.0.1:30
 ```sh
 just sqlx-prepare
 ```
+
+## Установка схемы PostgreSQL
+
+Укажите `DATABASE_URL` и задайте секретный `APP_KEY` для Laravel. Если ключа ещё нет, его можно сгенерировать командой `target/debug/briefly-searcher-laravel key:generate --show` и сохранить в окружении или `.env`.
+
+После `just build` запустите миграции один раз, отдельно от веба, scheduler и воркеров:
+
+```sh
+target/debug/briefly-searcher-laravel migrate --force
+```
+
+- **Пустая база.** Команда создаёт схему Briefly Searcher и таблицы Laravel Queue. Затем можно запускать процессы.
+- **Существующая база.** Сначала сделайте резервную копию и проверьте команду на восстановленной копии. На время миграций остановите процессы, которые пишут в целевую БД. Команда принимает уже созданную схему без перезаписи блоков веб-ленты, статей и границ обработки. Повторный запуск пропускает уже применённые миграции. Не используйте `migrate:fresh`: он удаляет существующие таблицы.
+
+Laravel записывает миграции в таблицу `migrations`. Старую `_sqlx_migrations`, если она есть, оставьте без изменений. Новые изменения схемы добавляйте отдельными файлами в `crates/app/database/migrations`; прежние команды `loader`, `normalizer` и `web` работают с подготовленной БД и не запускают миграции.
 
 ## Нормализатор
 
