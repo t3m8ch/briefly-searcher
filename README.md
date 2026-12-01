@@ -1,6 +1,6 @@
 # Briefly Searcher
 
-Briefly Searcher — поиск по каналу @brieflyru. План — [docs/scraper-plan.md](docs/scraper-plan.md), глоссарий — [CONTEXT.md](CONTEXT.md).
+Briefly Searcher — поиск по каналу @brieflyru. План — [docs/scraper-plan.md](docs/scraper-plan.md), глоссарий — [GLOSSARY.md](GLOSSARY.md).
 
 ## Crates
 
