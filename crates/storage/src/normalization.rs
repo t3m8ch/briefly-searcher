@@ -45,6 +45,46 @@ pub struct NormalizationPublication {
     pub rules_version: Option<i32>,
 }
 
+/// Граница и версия правил, по которым scheduler и админка определяют свежесть.
+#[derive(sqlx::FromRow)]
+pub struct NormalizationFreshness {
+    pub newest_fetched_id: Option<i64>,
+    pub normalized_up_to: Option<i64>,
+    pub rules_version: Option<i32>,
+}
+
+impl NormalizationFreshness {
+    pub fn is_current(&self, rules_version: i32) -> bool {
+        self.newest_fetched_id
+            .zip(self.normalized_up_to)
+            .is_some_and(|(newest, normalized)| normalized >= newest)
+            && self.rules_version == Some(rules_version)
+    }
+}
+
+const ARTICLE_STATUS: [(ArticleStatus, &str); 3] = [
+    (ArticleStatus::Single, "single"),
+    (ArticleStatus::Complete, "complete"),
+    (ArticleStatus::Incomplete, "incomplete"),
+];
+
+pub fn decode_article_status(value: &str) -> Result<ArticleStatus, Error> {
+    ARTICLE_STATUS
+        .iter()
+        .find(|(_, label)| *label == value)
+        .map(|(status, _)| *status)
+        .ok_or(Error::UnknownArticleStatus)
+}
+
+fn encode_article_status(status: ArticleStatus) -> &'static str {
+    let label = match status {
+        ArticleStatus::Single => 0,
+        ArticleStatus::Complete => 1,
+        ArticleStatus::Incomplete => 2,
+    };
+    ARTICLE_STATUS[label].1
+}
+
 impl Storage {
     /// Текущая публикация, если пересчитана хотя бы одна завершённая граница.
     /// Требует Laravel-миграцию метаданных публикации.
@@ -64,15 +104,15 @@ impl Storage {
         &self,
         rules_version: i32,
     ) -> Result<Option<i64>, Error> {
-        Ok(sqlx::query_scalar(
-            "SELECT newest_fetched_id FROM ingestion_state CROSS JOIN normalizer_state
-             WHERE newest_fetched_id IS NOT NULL
-               AND (normalized_up_to IS NULL OR newest_fetched_id > normalized_up_to
-                    OR rules_version IS DISTINCT FROM $1)",
+        let freshness: NormalizationFreshness = sqlx::query_as(
+            "SELECT newest_fetched_id, normalized_up_to, rules_version
+             FROM ingestion_state CROSS JOIN normalizer_state",
         )
-        .bind(rules_version)
-        .fetch_optional(&self.pool)
-        .await?)
+        .fetch_one(&self.pool)
+        .await?;
+        Ok(freshness
+            .newest_fetched_id
+            .filter(|_| !freshness.is_current(rules_version)))
     }
 
     pub async fn try_lock_normalizer(&self) -> Result<Option<NormalizerLock>, Error> {
@@ -184,11 +224,7 @@ async fn insert_articles(
     let texts: Vec<_> = articles.iter().map(|a| a.search_text.as_str()).collect();
     let statuses: Vec<_> = articles
         .iter()
-        .map(|a| match a.status {
-            ArticleStatus::Single => "single",
-            ArticleStatus::Complete => "complete",
-            ArticleStatus::Incomplete => "incomplete",
-        })
+        .map(|a| encode_article_status(a.status))
         .collect();
     let totals: Vec<Option<i32>> = articles
         .iter()

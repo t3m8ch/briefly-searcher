@@ -23,11 +23,10 @@ impl FeedTiming {
         FeedDeadlines {
             telegram: state.flood_wait_until,
             request: state
-                .last_request_at
+                .effective_last_request_at()
                 .map(|last| last + TimeDelta::seconds(self.request_delay_secs.into())),
-            // Без незавершённого прохода последний успешный запрос завершил проход.
             poll: state
-                .last_successful_request_at
+                .effective_last_pass_completed_at()
                 .filter(|_| state.resume_before.is_none())
                 .map(|last| last + TimeDelta::seconds(self.poll_interval_secs.into())),
         }

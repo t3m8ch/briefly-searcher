@@ -1,50 +1,27 @@
 //! Периодический пересчёт и публикация результата отдельным воркером Laravel.
 
-use std::{process::Output, time::Duration};
+mod cli;
+
+use std::process::Output;
 
 use briefly_searcher_storage::{RawMessage, Storage};
 use chrono::Utc;
-use sqlx::{ConnectOptions, PgPool};
-use tokio::process::Command;
+use sqlx::PgPool;
 
-struct Laravel(String);
+struct Laravel(PgPool);
 
 impl Laravel {
     async fn new(pool: &PgPool) -> Self {
-        let laravel = Self(pool.connect_options().to_url_lossy().to_string());
-        laravel.run(&["migrate", "--force"]).await;
-        laravel
+        cli::install(pool).await;
+        Self(pool.clone())
     }
 
     async fn command(&self, args: &[&str]) -> Output {
-        tokio::time::timeout(
-            Duration::from_secs(15),
-            Command::new(env!("CARGO_BIN_EXE_briefly-searcher"))
-                .args(args)
-                .current_dir("/")
-                .env_clear()
-                .env(
-                    "APP_KEY",
-                    "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
-                )
-                .env("DATABASE_URL", &self.0)
-                .kill_on_drop(true)
-                .output(),
-        )
-        .await
-        .unwrap_or_else(|_| panic!("Laravel {args:?} не завершился вовремя"))
-        .unwrap()
+        cli::output(cli::command(&self.0), args).await
     }
 
     async fn run(&self, args: &[&str]) {
-        let output = self.command(args).await;
-        assert!(
-            output.status.success(),
-            "Laravel {args:?}: {}\n{}\n{}",
-            output.status,
-            String::from_utf8_lossy(&output.stdout),
-            String::from_utf8_lossy(&output.stderr),
-        );
+        cli::run(cli::command(&self.0), args).await;
     }
 
     async fn tick(&self, pool: &PgPool) -> i64 {

@@ -16,19 +16,14 @@ use laravel::view::{View, data, view};
 use tower_http::timeout::TimeoutLayer;
 
 use self::view::StatusView;
+use crate::TelegramChannel;
 use crate::feed_timing::FeedTiming;
 
 pub struct AdminWeb;
 
-#[derive(Section)]
-struct AdminConfig {
-    #[env("TELEGRAM_CHANNEL", default = "brieflyru")]
-    channel: String,
-}
-
 impl ServiceProvider for AdminWeb {
     fn config(&self, config: &mut Config, env: &Env) {
-        config.set(AdminConfig::from_env(env));
+        config.set(TelegramChannel::from_env(env));
         config.set(FeedTiming::from_env(env));
     }
 
@@ -63,15 +58,19 @@ async fn loopback_only(request: Request, next: Next) -> laravel::Result<laravel:
     Ok(next.run(request).await)
 }
 
-async fn page(config: Section<AdminConfig>, timing: Section<FeedTiming>) -> Response {
+async fn page(config: Section<TelegramChannel>, timing: Section<FeedTiming>) -> Response {
     summary_response(&config, &timing, false).await
 }
 
-async fn status(config: Section<AdminConfig>, timing: Section<FeedTiming>) -> Response {
+async fn status(config: Section<TelegramChannel>, timing: Section<FeedTiming>) -> Response {
     summary_response(&config, &timing, true).await
 }
 
-async fn summary_response(config: &AdminConfig, timing: &FeedTiming, fragment: bool) -> Response {
+async fn summary_response(
+    config: &TelegramChannel,
+    timing: &FeedTiming,
+    fragment: bool,
+) -> Response {
     match summary_view(config, timing).await {
         Ok(s) => render(view("briefly::admin", data! { s }).fragment_if(fragment, "status")),
         Err(error) => {
@@ -81,10 +80,13 @@ async fn summary_response(config: &AdminConfig, timing: &FeedTiming, fragment: b
     }
 }
 
-async fn summary_view(config: &AdminConfig, timing: &FeedTiming) -> laravel::Result<StatusView> {
+async fn summary_view(
+    config: &TelegramChannel,
+    timing: &FeedTiming,
+) -> laravel::Result<StatusView> {
     let pool = default_connection_for::<Postgres>()?.native_pool().await?;
     let summary = Storage::from_pool(pool).laravel_admin_summary().await?;
-    Ok(StatusView::for_queue(summary, timing, &config.channel))
+    Ok(StatusView::for_queue(summary, timing, &config.name))
 }
 
 async fn htmx() -> Response {

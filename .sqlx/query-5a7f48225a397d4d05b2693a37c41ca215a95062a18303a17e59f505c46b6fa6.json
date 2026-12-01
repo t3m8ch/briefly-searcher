@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT newest_fetched_id, flood_wait_until, last_successful_request_at,\n                GREATEST(last_request_at, last_successful_request_at) AS last_request_at,\n                (SELECT min(message_id) FROM raw_posts\n                 WHERE message_id > COALESCE(s.newest_fetched_id, 0)) AS resume_before\n            FROM ingestion_state s\n            ",
+  "query": "\n            SELECT newest_fetched_id, flood_wait_until, last_successful_request_at,\n                last_request_at, last_pass_completed_at,\n                (SELECT min(message_id) FROM raw_posts\n                 WHERE message_id > COALESCE(s.newest_fetched_id, 0)) AS resume_before\n            FROM ingestion_state s\n            ",
   "describe": {
     "columns": [
       {
@@ -40,10 +40,26 @@
         "ordinal": 3,
         "name": "last_request_at",
         "type_info": "Timestamptz",
-        "origin": "Expression"
+        "origin": {
+          "Table": {
+            "table": "ingestion_state",
+            "name": "last_request_at"
+          }
+        }
       },
       {
         "ordinal": 4,
+        "name": "last_pass_completed_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "ingestion_state",
+            "name": "last_pass_completed_at"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
         "name": "resume_before",
         "type_info": "Int8",
         "origin": "Expression"
@@ -56,9 +72,10 @@
       true,
       true,
       true,
-      null,
+      true,
+      true,
       null
     ]
   },
-  "hash": "89fbf56caff7b33eef65da28a28b62efefbccd9ed5e09eccdf50bfafdd42c335"
+  "hash": "5a7f48225a397d4d05b2693a37c41ca215a95062a18303a17e59f505c46b6fa6"
 }

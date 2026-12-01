@@ -4,8 +4,11 @@ use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
 use std::time::Instant;
 
+use crate::TelegramChannel;
+
+use briefly_searcher_normalizer::ArticleStatus;
 use briefly_searcher_search::{Article as IndexArticle, ArticleIndex};
-use briefly_searcher_storage::{SearchArticle, Storage};
+use briefly_searcher_storage::{Storage, decode_article_status};
 use chrono::{DateTime, Utc};
 use laravel::axum::extract::{Path, Query};
 use laravel::config::{Config, Env, Section};
@@ -28,15 +31,9 @@ impl SearchWeb {
     }
 }
 
-#[derive(Section)]
-struct SearchConfig {
-    #[env("TELEGRAM_CHANNEL", default = "brieflyru")]
-    channel: String,
-}
-
 impl ServiceProvider for SearchWeb {
     fn config(&self, config: &mut Config, env: &Env) {
-        config.set(SearchConfig::from_env(env));
+        config.set(TelegramChannel::from_env(env));
     }
 
     fn register(&self, app: &mut Registrar) {
@@ -81,12 +78,27 @@ struct Post {
 
 struct SearchIndex {
     storage: Storage,
-    current: RwLock<IndexSnapshot>,
+    current: RwLock<Arc<IndexSnapshot>>,
 }
 
 struct IndexSnapshot {
     publication_id: Option<i64>,
-    index: Arc<ArticleIndex>,
+    index: ArticleIndex,
+    articles: HashMap<i64, ReadableArticle>,
+    parts: HashMap<i64, Vec<ArticlePart>>,
+}
+
+struct ReadableArticle {
+    id: i64,
+    title: Option<String>,
+    search_text: String,
+    status: ArticleStatus,
+    published_at: DateTime<Utc>,
+}
+
+struct ArticlePart {
+    message_id: i64,
+    part_no: Option<i32>,
 }
 
 impl SearchIndex {
@@ -98,7 +110,7 @@ impl SearchIndex {
             if let Some(snapshot) = IndexSnapshot::build(&storage, id).await? {
                 return Ok(Self {
                     storage,
-                    current: RwLock::new(snapshot),
+                    current: RwLock::new(Arc::new(snapshot)),
                 });
             }
         }
@@ -107,16 +119,68 @@ impl SearchIndex {
 
 impl IndexSnapshot {
     async fn build(storage: &Storage, id: Option<i64>) -> laravel::Result<Option<Self>> {
-        let articles = storage.load_articles_for_index().await?;
-        // TRUNCATE и новая публикация коммитятся вместе. Если SELECT увидел
-        // другой пересчёт, не помечаем его строки ID предыдущей публикации.
+        let articles = Article::all().await?;
+        let posts = Post::query()
+            .order_by(Post::part_no)
+            .order_by(Post::message_id)
+            .get()
+            .await?;
+        // Публикация монотонна и коммитится вместе с обеими таблицами.
+        // Если между чтениями был пересчёт, весь кандидат нужно отбросить.
         if publication_id(storage).await? != id {
             return Ok(None);
         }
-        Ok(Some(Self {
-            publication_id: id,
-            index: Arc::new(build_index(articles).await?),
-        }))
+        let articles = articles
+            .into_iter()
+            .map(|row| {
+                Ok::<_, briefly_searcher_storage::Error>(ReadableArticle {
+                    id: row.id,
+                    title: row.title,
+                    search_text: row.search_text,
+                    status: decode_article_status(&row.status)?,
+                    published_at: as_utc(row.published_at),
+                })
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let mut parts = HashMap::<_, Vec<_>>::new();
+        for post in posts {
+            parts.entry(post.article_id).or_default().push(ArticlePart {
+                message_id: post.message_id,
+                part_no: post.part_no,
+            });
+        }
+        Ok(Some(
+            tokio::task::spawn_blocking(move || Self::from_publication(id, articles, parts))
+                .await??,
+        ))
+    }
+
+    fn from_publication(
+        publication_id: Option<i64>,
+        articles: Vec<ReadableArticle>,
+        parts: HashMap<i64, Vec<ArticlePart>>,
+    ) -> laravel::Result<Self> {
+        let started = Instant::now();
+        let index = ArticleIndex::build(articles.iter().map(|article| IndexArticle {
+            id: article.id,
+            title: article.title.as_deref(),
+            search_text: &article.search_text,
+            published_at: article.published_at,
+        }))?;
+        tracing::info!(
+            articles = articles.len(),
+            elapsed_ms = started.elapsed().as_millis(),
+            "поисковый индекс готов"
+        );
+        Ok(Self {
+            publication_id,
+            index,
+            articles: articles
+                .into_iter()
+                .map(|article| (article.id, article))
+                .collect(),
+            parts,
+        })
     }
 }
 
@@ -130,30 +194,10 @@ async fn refresh_index(search: Inject<SearchIndex>) -> laravel::Result<()> {
         && let Some(snapshot) = IndexSnapshot::build(&search.storage, id).await?
     {
         // Запросы держат собственные Arc. Старый индекс освобождается вне замка.
-        let old = std::mem::replace(&mut *search.current.write().unwrap(), snapshot);
+        let old = std::mem::replace(&mut *search.current.write().unwrap(), Arc::new(snapshot));
         drop(old);
     }
     Ok(())
-}
-
-async fn build_index(articles: Vec<SearchArticle>) -> laravel::Result<ArticleIndex> {
-    let started = Instant::now();
-    let count = articles.len();
-    let index = tokio::task::spawn_blocking(move || {
-        ArticleIndex::build(articles.iter().map(|article| IndexArticle {
-            id: article.id,
-            title: article.title.as_deref(),
-            search_text: &article.search_text,
-            published_at: article.published_at,
-        }))
-    })
-    .await??;
-    tracing::info!(
-        articles = count,
-        elapsed_ms = started.elapsed().as_millis(),
-        "поисковый индекс готов"
-    );
-    Ok(index)
 }
 
 fn as_utc(timestamp: Timestamp) -> DateTime<Utc> {
@@ -189,44 +233,41 @@ struct PartLink {
 async fn search(
     Query(params): Query<SearchQuery>,
     search: Inject<SearchIndex>,
-    config: Section<SearchConfig>,
+    config: Section<TelegramChannel>,
 ) -> laravel::Result<View> {
     let query = params.q.as_deref().unwrap_or_default().trim();
-    let hits = if query.is_empty() {
+    let results = if query.is_empty() {
         Vec::new()
     } else {
-        let owned_query = query.to_owned();
-        let index = Arc::clone(&search.current.read().unwrap().index);
-        tokio::task::spawn_blocking(move || index.find(&owned_query)).await??
-    };
-    let mut links = HashMap::<_, Vec<_>>::new();
-    if !hits.is_empty() {
-        let ids: Vec<_> = hits.iter().map(|hit| hit.id).collect();
-        let posts = Post::query()
-            .filter(Post::article_id.is_in(ids))
-            .order_by(Post::part_no)
-            .order_by(Post::message_id)
-            .get()
-            .await?;
-        for post in posts {
-            links.entry(post.article_id).or_default().push(PartLink {
-                url: format!("https://t.me/{}/{}", config.channel, post.message_id),
-                label: post.part_no.map_or_else(
-                    || "Открыть в Telegram".into(),
-                    |number| format!("Часть {number}"),
-                ),
-            });
-        }
-    }
-    let results = hits
-        .into_iter()
-        .map(|hit| ResultRow {
-            id: hit.id,
-            parts: links.remove(&hit.id).unwrap_or_default(),
-            label: hit.label,
-            date: hit.published_at.format("%Y-%m-%d").to_string(),
+        let query = query.to_owned();
+        let snapshot = Arc::clone(&search.current.read().unwrap());
+        tokio::task::spawn_blocking(move || {
+            let hits = snapshot.index.find(&query)?;
+            Ok::<_, laravel::Error>(
+                hits.into_iter()
+                    .map(|hit| ResultRow {
+                        id: hit.id,
+                        parts: snapshot
+                            .parts
+                            .get(&hit.id)
+                            .into_iter()
+                            .flatten()
+                            .map(|part| PartLink {
+                                url: format!("https://t.me/{}/{}", config.name, part.message_id),
+                                label: part.part_no.map_or_else(
+                                    || "Открыть в Telegram".into(),
+                                    |number| format!("Часть {number}"),
+                                ),
+                            })
+                            .collect(),
+                        label: hit.label,
+                        date: hit.published_at.format("%Y-%m-%d").to_string(),
+                    })
+                    .collect(),
+            )
         })
-        .collect();
+        .await??
+    };
     Ok(view("briefly::search", SearchPage { query, results }))
 }
 
@@ -238,9 +279,11 @@ struct ArticlePage<'a> {
     incomplete: bool,
 }
 
-async fn article(Path(id): Path<i64>) -> laravel::Result<View> {
-    let article = Article::find(id)
-        .await?
+async fn article(Path(id): Path<i64>, search: Inject<SearchIndex>) -> laravel::Result<View> {
+    let snapshot = Arc::clone(&search.current.read().unwrap());
+    let article = snapshot
+        .articles
+        .get(&id)
         .ok_or_else(|| laravel::abort_with(404, "статья не найдена"))?;
     let title = article.title.as_deref().filter(|title| !title.is_empty());
     // Нормализатор уже добавил заголовок в начало объединённого текста.
@@ -256,8 +299,8 @@ async fn article(Path(id): Path<i64>) -> laravel::Result<View> {
         ArticlePage {
             title: title.unwrap_or("Статья"),
             text,
-            date: as_utc(article.published_at).format("%Y-%m-%d").to_string(),
-            incomplete: article.status == "incomplete",
+            date: article.published_at.format("%Y-%m-%d").to_string(),
+            incomplete: article.status == ArticleStatus::Incomplete,
         },
     ))
 }

@@ -1,17 +1,44 @@
 //! Поиск на Laravel через HTTP над существующей схемой PostgreSQL.
 
+mod cli;
+
 use std::process::Stdio;
 use std::time::Duration;
 
 use briefly_searcher::laravel_search::SearchWeb;
-use briefly_searcher_normalizer::{Article, ArticleStatus, Normalized};
+use briefly_searcher_normalizer::{Article, ArticleStatus, Normalized, Post};
 use briefly_searcher_storage::Storage;
 use chrono::Utc;
+use cli::install;
 use laravel::testing::MakesHttpRequests;
-use sqlx::{ConnectOptions, PgPool};
+use sqlx::PgPool;
 use tokio::io::{AsyncBufReadExt, BufReader};
-use tokio::process::Command;
 use tokio::time::{sleep, timeout};
+
+#[sqlx::test(migrations = false)]
+async fn application_logs_go_to_stdout_even_if_other_channels_are_requested(pool: PgPool) {
+    install(&pool).await;
+    for channel in [None, Some("stderr,daily")] {
+        let directory = tempfile::tempdir().unwrap();
+        let mut command = cli::command(&pool);
+        command.current_dir(directory.path());
+        if let Some(channel) = channel {
+            command.env("LOG_CHANNEL", channel);
+        }
+        let (_server, _url, mut logs) = serve(command).await;
+        timeout(Duration::from_secs(3), async {
+            while let Some(line) = logs.next_line().await.unwrap() {
+                if line.contains("поисковый индекс готов") {
+                    return;
+                }
+            }
+            panic!("веб-процесс завершился до записи лога");
+        })
+        .await
+        .expect("лог поискового индекса должен быть в stdout");
+        assert!(!directory.path().join("storage/logs").exists());
+    }
+}
 
 #[sqlx::test(migrations = false)]
 async fn running_server_finds_newly_published_article(pool: PgPool) {
@@ -19,22 +46,7 @@ async fn running_server_finds_newly_published_article(pool: PgPool) {
     seed_raw_post(&pool, 301).await;
     publish(&pool, 301, 1, &[(301, "ferry")]).await;
 
-    let mut server = laravel(&pool)
-        .args(["serve", "--host", "127.0.0.1", "--port", "0"])
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    let mut output = BufReader::new(server.stderr.take().unwrap()).lines();
-    let base_url = timeout(Duration::from_secs(15), async {
-        while let Some(line) = output.next_line().await.unwrap() {
-            if let Some((_, rest)) = line.split_once("Server running at `") {
-                return rest.split_once('`').unwrap().0.to_owned();
-            }
-        }
-        panic!("Laravel не запустил HTTP-сервер: {:?}", server.wait().await);
-    })
-    .await
-    .expect("Laravel не запустил HTTP-сервер вовремя");
+    let (_server, base_url, _logs) = serve(cli::command(&pool)).await;
     let client = reqwest::Client::builder()
         .no_proxy()
         .timeout(Duration::from_secs(2))
@@ -69,6 +81,91 @@ async fn running_server_finds_newly_published_article(pool: PgPool) {
     .await
     .expect("работающий сервер не нашёл опубликованную статью");
     assert!(search("ferry").await.contains(r#"href="/articles/301""#));
+}
+
+#[sqlx::test(migrations = false)]
+async fn removed_article_and_its_links_remain_readable_until_rebuild_succeeds(pool: PgPool) {
+    install(&pool).await;
+    for id in [501, 502] {
+        seed_raw_post(&pool, id).await;
+    }
+    publish(&pool, 502, 1, &[(501, "ferry"), (502, "icebreaker")]).await;
+    let mut command = cli::command(&pool);
+    command.env("LOG_CHANNEL", "stdout");
+    let (_server, base_url, mut logs) = serve(command).await;
+    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    let get = async |path: &str| {
+        client
+            .get(format!("{base_url}{path}"))
+            .header(reqwest::header::HOST, "localhost")
+            .send()
+            .await
+            .unwrap()
+    };
+    assert!(
+        get("/search?q=icebreaker")
+            .await
+            .text()
+            .await
+            .unwrap()
+            .contains(r#"href="https://t.me/brieflyru/502""#)
+    );
+
+    publish(&pool, 502, 2, &[(501, "ferry expedition")]).await;
+    sqlx::query("ALTER TABLE articles RENAME TO unavailable_articles")
+        .execute(&pool)
+        .await
+        .unwrap();
+    timeout(Duration::from_secs(15), async {
+        while let Some(line) = logs.next_line().await.unwrap() {
+            if line.contains("articles") && line.contains("does not exist") {
+                return;
+            }
+        }
+        panic!("сервер завершился до ошибки обновления");
+    })
+    .await
+    .expect("нет ошибки обновления индекса в логах");
+
+    let results = get("/search?q=icebreaker")
+        .await
+        .error_for_status()
+        .unwrap()
+        .text()
+        .await
+        .unwrap();
+    assert!(results.contains(r#"href="/articles/502""#));
+    assert!(results.contains(r#"href="https://t.me/brieflyru/502""#));
+    let article = get("/articles/502")
+        .await
+        .error_for_status()
+        .unwrap()
+        .text()
+        .await
+        .unwrap();
+    assert!(article.contains("icebreaker"));
+
+    sqlx::query("ALTER TABLE unavailable_articles RENAME TO articles")
+        .execute(&pool)
+        .await
+        .unwrap();
+    timeout(Duration::from_secs(15), async {
+        while !get("/search?q=expedition")
+            .await
+            .text()
+            .await
+            .unwrap()
+            .contains("/articles/501")
+        {
+            sleep(Duration::from_millis(100)).await;
+        }
+    })
+    .await
+    .expect("сервер не переключился на новую публикацию");
+    assert_eq!(
+        get("/articles/502").await.status(),
+        reqwest::StatusCode::NOT_FOUND
+    );
 }
 
 #[sqlx::test(migrations = false)]
@@ -114,38 +211,48 @@ async fn failed_rebuild_keeps_previous_search_results_and_retries_same_publicati
         .assert_see("Ничего не найдено.");
 }
 
-fn laravel(pool: &PgPool) -> Command {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_briefly-searcher"));
-    command
-        .current_dir("/")
-        .env_clear()
-        .env(
-            "APP_KEY",
-            "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
-        )
-        .env(
-            "DATABASE_URL",
-            pool.connect_options().to_url_lossy().as_str(),
-        )
-        .kill_on_drop(true);
-    command
-}
-
-async fn install(pool: &PgPool) {
-    let output = timeout(
-        Duration::from_secs(15),
-        laravel(pool).args(["migrate", "--force"]).output(),
-    )
+async fn serve(
+    mut command: tokio::process::Command,
+) -> (
+    tokio::process::Child,
+    String,
+    tokio::io::Lines<BufReader<tokio::process::ChildStdout>>,
+) {
+    let mut server = command
+        .args(["serve", "--host", "127.0.0.1", "--port", "0"])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let logs = BufReader::new(server.stdout.take().unwrap()).lines();
+    let mut output = BufReader::new(server.stderr.take().unwrap()).lines();
+    let base_url = timeout(Duration::from_secs(15), async {
+        while let Some(line) = output.next_line().await.unwrap() {
+            if let Some((_, rest)) = line.split_once("Server running at `") {
+                return rest.split_once('`').unwrap().0.to_owned();
+            }
+        }
+        panic!("Laravel не запустил HTTP-сервер: {:?}", server.wait().await);
+    })
     .await
-    .expect("migrate не завершился вовремя")
-    .unwrap();
-    assert!(output.status.success(), "{output:?}");
+    .expect("Laravel не запустил HTTP-сервер вовремя");
+    (server, base_url, logs)
 }
 
 async fn publish(pool: &PgPool, boundary: i64, version: i32, articles: &[(i64, &str)]) {
     let now = Utc::now();
     let result = Normalized {
-        posts: Vec::new(),
+        posts: articles
+            .iter()
+            .map(|&(id, text)| Post {
+                message_id: id,
+                article_id: id,
+                part_no: None,
+                text: text.into(),
+                published_at: now,
+                forwarded_from: None,
+            })
+            .collect(),
         articles: articles
             .iter()
             .map(|&(id, text)| Article {
@@ -167,10 +274,7 @@ async fn publish(pool: &PgPool, boundary: i64, version: i32, articles: &[(i64, &
 fn app(pool: &PgPool) -> laravel::Application {
     laravel::Application::configure()
         .for_testing(env!("CARGO_MANIFEST_DIR"))
-        .with_env(
-            "DATABASE_URL",
-            pool.connect_options().to_url_lossy().to_string(),
-        )
+        .with_env("DATABASE_URL", cli::database_url(pool))
         .with_providers(|providers| {
             providers.add(SearchWeb::new(true));
         })

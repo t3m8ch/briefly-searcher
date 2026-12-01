@@ -1,43 +1,9 @@
 //! Установка через публичную команду Laravel, только на изолированных БД SQLx.
 
-use std::time::Duration;
+mod cli;
 
-use sqlx::{ConnectOptions, PgPool};
-use tokio::process::Command;
-
-async fn migrate(pool: &PgPool) -> std::process::Output {
-    tokio::time::timeout(
-        Duration::from_secs(15),
-        Command::new(env!("CARGO_BIN_EXE_briefly-searcher"))
-            .args(["migrate", "--force"])
-            .current_dir("/")
-            .env_clear()
-            .env(
-                "APP_KEY",
-                "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
-            )
-            .env(
-                "DATABASE_URL",
-                pool.connect_options().to_url_lossy().as_str(),
-            )
-            .kill_on_drop(true)
-            .output(),
-    )
-    .await
-    .expect("migrate не завершился вовремя")
-    .unwrap()
-}
-
-async fn install(pool: &PgPool) {
-    let output = migrate(pool).await;
-    assert!(
-        output.status.success(),
-        "migrate завершился с {}:\n{}\n{}",
-        output.status,
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr),
-    );
-}
+use cli::install;
+use sqlx::PgPool;
 
 #[sqlx::test(migrations = false)]
 async fn migrate_installs_application_and_queue_on_empty_postgres(pool: PgPool) {

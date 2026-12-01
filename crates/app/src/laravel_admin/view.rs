@@ -1,6 +1,6 @@
 //! Что показать по сводке: состояние загрузчика и журнал событий.
 
-use briefly_searcher_storage::{AdminSummary, FeedScheduleState, LaravelAdminSummary};
+use briefly_searcher_storage::{AdminSummary, LaravelAdminSummary, NormalizationFreshness};
 use chrono::{DateTime, SecondsFormat, TimeDelta, Utc};
 
 use crate::feed_timing::FeedTiming;
@@ -127,13 +127,7 @@ impl StatusView {
     ) -> Self {
         let summary = &mut snapshot.common;
         let now = summary.now;
-        let deadlines = timing.deadlines(FeedScheduleState {
-            newest_fetched_id: summary.newest_fetched_id,
-            resume_before: summary.pass_reached_id,
-            flood_wait_until: summary.flood_wait_until,
-            last_successful_request_at: summary.last_successful_request_at,
-            last_request_at: snapshot.last_request_at,
-        });
+        let deadlines = timing.deadlines(snapshot.feed_schedule);
         if let Some(failure) = snapshot.feed_failure
             && summary
                 .last_error_at
@@ -206,24 +200,42 @@ impl StatusView {
         };
         let next_request_at = due_at.filter(|at| *at > now && Some(*at) != deadlines.telegram);
         let mut view = Self::build(summary, channel, loader, next_request_at);
-        view.normalizer.publication_status =
-            match (summary.normalized_up_to, summary.newest_fetched_id) {
-                (None, _) => None,
-                (Some(boundary), Some(newest))
-                    if boundary >= newest
-                        && snapshot.normalization_rules_version
-                            == Some(crate::normalizer::RULES_VERSION) =>
-                {
-                    Some("Опубликован свежий результат.")
-                }
-                (Some(_), _) => Some("Опубликованный результат требует пересчёта."),
-            };
-        if summary.normalizer_error_at.is_some_and(|at| {
+        let freshness = NormalizationFreshness {
+            newest_fetched_id: summary.newest_fetched_id,
+            normalized_up_to: summary.normalized_up_to,
+            rules_version: snapshot.normalization_rules_version,
+        };
+        view.normalizer.publication_status = freshness.normalized_up_to.map(|_| {
+            if freshness.is_current(crate::normalizer::RULES_VERSION) {
+                "Опубликован свежий результат."
+            } else {
+                "Опубликованный результат требует пересчёта."
+            }
+        });
+        // При равном времени оставляем безопасную диагностику приложения;
+        // у таймаута воркера своей записи в normalizer_state нет.
+        if let Some(failure) = snapshot.normalization_failure.as_ref()
+            && summary
+                .normalizer_error_at
+                .is_none_or(|at| failure.failed_at > at)
+        {
+            view.normalizer.error = Some(failure.error.clone());
+            view.normalizer.error_at = Some(Moment::new(failure.failed_at, now));
+        }
+        let latest_error_at = summary.normalizer_error_at.max(
+            snapshot
+                .normalization_failure
+                .as_ref()
+                .map(|failure| failure.failed_at),
+        );
+        let published_at = snapshot.normalization_published_at.or_else(|| {
             summary
-                .normalizer_recalculation_started_at
-                .is_some_and(|started| started > at)
-        }) {
+                .normalized_up_to
+                .and(summary.normalizer_recalculation_started_at)
+        });
+        if latest_error_at.is_some_and(|at| published_at.is_some_and(|published| published > at)) {
             view.normalizer.error = None;
+            view.normalizer.error_at = None;
         }
         view
     }

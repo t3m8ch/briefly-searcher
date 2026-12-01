@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use briefly_searcher::feed_timing::FeedTiming;
+use briefly_searcher::{TelegramChannel, feed_timing::FeedTiming};
 use briefly_searcher_storage::{FeedScheduleState, RawMessage, Storage};
 use briefly_searcher_telegram::{
     HistoryError, HistorySource, MAX_PAGE_SIZE, WebFeed, WebFeedSettings,
@@ -20,8 +20,6 @@ const MAX_IN_JOB_DELAY: Duration = Duration::from_secs(5);
 struct FeedConfig {
     #[env("DATABASE_URL", required)]
     database_url: String,
-    #[env("TELEGRAM_CHANNEL", default = "brieflyru")]
-    channel: String,
     #[env("TELEGRAM_FEED_BASE_URL", default = "https://t.me")]
     base_url: String,
     #[env("FLOOD_WAIT_SECS", default = 60)]
@@ -63,12 +61,13 @@ impl FetchFeedChunk {
         self,
         config: Section<FeedConfig>,
         timing: Section<FeedTiming>,
+        channel: Section<TelegramChannel>,
     ) -> laravel::Result<()> {
         let storage = Storage::connect(&config.database_url).await?;
         let Some(lock) = storage.try_lock_loader().await? else {
             return Ok(());
         };
-        let result = fetch_chunk(&storage, &config, &timing).await;
+        let result = fetch_chunk(&storage, &config, &timing, &channel).await;
         let release = lock.release().await;
         result?;
         release?;
@@ -80,6 +79,7 @@ async fn fetch_chunk(
     storage: &Storage,
     config: &FeedConfig,
     timing: &FeedTiming,
+    channel: &TelegramChannel,
 ) -> laravel::Result<()> {
     let Some(state) = due_pass(storage, timing).await? else {
         return Ok(());
@@ -87,7 +87,7 @@ async fn fetch_chunk(
 
     let source = WebFeed::new(WebFeedSettings {
         base_url: config.base_url.clone(),
-        channel: config.channel.clone(),
+        channel: channel.name.clone(),
         flood_wait_secs: config.flood_wait_secs,
     })
     .map_err(anyhow::Error::from_boxed)?;

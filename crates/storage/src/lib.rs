@@ -7,7 +7,10 @@ mod laravel_admin;
 mod normalization;
 mod search;
 pub use laravel_admin::{LaravelAdminSummary, QueueFailure};
-pub use normalization::{NormalizationPublication, NormalizerLock, NormalizerState};
+pub use normalization::{
+    NormalizationFreshness, NormalizationPublication, NormalizerLock, NormalizerState,
+    decode_article_status,
+};
 pub use search::SearchArticle;
 
 use chrono::{DateTime, Utc};
@@ -27,6 +30,8 @@ pub enum Error {
     Query(#[from] sqlx::Error),
     #[error("номер части не помещается в INT: {0}")]
     PartNumber(#[from] std::num::TryFromIntError),
+    #[error("неизвестный статус статьи в PostgreSQL")]
+    UnknownArticleStatus,
 }
 
 /// Состояние прохода, выведенное из `ingestion_state` и `raw_posts`.
@@ -49,6 +54,19 @@ pub struct FeedScheduleState {
     pub flood_wait_until: Option<DateTime<Utc>>,
     pub last_successful_request_at: Option<DateTime<Utc>>,
     pub last_request_at: Option<DateTime<Utc>>,
+    pub last_pass_completed_at: Option<DateTime<Utc>>,
+}
+
+impl FeedScheduleState {
+    /// Старый загрузчик обновлял только время успешного запроса.
+    pub fn effective_last_request_at(&self) -> Option<DateTime<Utc>> {
+        self.last_request_at.max(self.last_successful_request_at)
+    }
+
+    pub fn effective_last_pass_completed_at(&self) -> Option<DateTime<Utc>> {
+        self.last_pass_completed_at
+            .max(self.last_successful_request_at)
+    }
 }
 
 /// Сообщение Telegram для вставки в `raw_posts`.
@@ -251,17 +269,23 @@ impl Storage {
 
     /// Читает сроки и сохранённый курсор в одном снимке PostgreSQL.
     pub async fn feed_schedule_state(&self) -> Result<FeedScheduleState, Error> {
+        Self::read_feed_schedule_state(&self.pool).await
+    }
+
+    async fn read_feed_schedule_state(
+        executor: impl sqlx::PgExecutor<'_>,
+    ) -> Result<FeedScheduleState, Error> {
         Ok(sqlx::query_as!(
             FeedScheduleState,
             r#"
             SELECT newest_fetched_id, flood_wait_until, last_successful_request_at,
-                GREATEST(last_request_at, last_successful_request_at) AS last_request_at,
+                last_request_at, last_pass_completed_at,
                 (SELECT min(message_id) FROM raw_posts
                  WHERE message_id > COALESCE(s.newest_fetched_id, 0)) AS resume_before
             FROM ingestion_state s
-            "#
+            "#,
         )
-        .fetch_one(&self.pool)
+        .fetch_one(executor)
         .await?)
     }
 

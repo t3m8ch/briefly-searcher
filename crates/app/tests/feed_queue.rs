@@ -3,7 +3,9 @@
 #[path = "../../telegram/tests/support/mod.rs"]
 mod support;
 
-use std::process::{Output, Stdio};
+mod cli;
+
+use std::process::Output;
 use std::time::Duration;
 
 use axum::{Router, http::StatusCode, routing::get};
@@ -11,14 +13,14 @@ use briefly_searcher::laravel_admin::AdminWeb;
 use briefly_searcher_storage::{RawMessage, Storage};
 use chrono::{TimeDelta, Utc};
 use laravel::testing::MakesHttpRequests;
-use sqlx::{ConnectOptions, PgPool};
+use sqlx::PgPool;
 use support::{FeedServer, Reply, fixtures};
 use tokio::{net::TcpListener, process::Command, sync::oneshot};
 
 const TICK: &[&str] = &["schedule:run"];
 
 struct Laravel {
-    database_url: String,
+    pool: PgPool,
     base_url: String,
     poll_interval_secs: u32,
     request_delay_secs: u32,
@@ -28,7 +30,7 @@ impl Laravel {
     fn new(pool: &PgPool, base_url: String) -> Self {
         // Используем отдельную БД, созданную #[sqlx::test], и передаём её URL детям.
         Self {
-            database_url: pool.connect_options().to_url_lossy().to_string(),
+            pool: pool.clone(),
             base_url,
             poll_interval_secs: 0,
             request_delay_secs: 0,
@@ -36,44 +38,25 @@ impl Laravel {
     }
 
     async fn migrate(&self) {
-        self.run(&["migrate", "--force"]).await;
+        cli::install(&self.pool).await;
+    }
+
+    fn configured_command(&self) -> Command {
+        let mut command = cli::command(&self.pool);
+        command
+            .env("TELEGRAM_CHANNEL", support::CHANNEL)
+            .env("TELEGRAM_FEED_BASE_URL", &self.base_url)
+            .env("POLL_INTERVAL_SECS", self.poll_interval_secs.to_string())
+            .env("REQUEST_DELAY_SECS", self.request_delay_secs.to_string());
+        command
     }
 
     async fn command(&self, args: &[&str]) -> Output {
-        tokio::time::timeout(
-            Duration::from_secs(15),
-            Command::new(env!("CARGO_BIN_EXE_briefly-searcher"))
-                .args(args)
-                // Не читать .env разработчика.
-                .current_dir("/")
-                .env_clear()
-                .env(
-                    "APP_KEY",
-                    "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
-                )
-                .env("DATABASE_URL", &self.database_url)
-                .env("TELEGRAM_CHANNEL", support::CHANNEL)
-                .env("TELEGRAM_FEED_BASE_URL", &self.base_url)
-                .env("POLL_INTERVAL_SECS", self.poll_interval_secs.to_string())
-                .env("REQUEST_DELAY_SECS", self.request_delay_secs.to_string())
-                .stdin(Stdio::null())
-                .kill_on_drop(true)
-                .output(),
-        )
-        .await
-        .unwrap_or_else(|_| panic!("Laravel {args:?} не завершился вовремя"))
-        .unwrap()
+        cli::output(self.configured_command(), args).await
     }
 
     async fn run(&self, args: &[&str]) {
-        let output = self.command(args).await;
-        assert!(
-            output.status.success(),
-            "Laravel {args:?} завершился с {}:\n{}\n{}",
-            output.status,
-            String::from_utf8_lossy(&output.stdout),
-            String::from_utf8_lossy(&output.stderr),
-        );
+        cli::run(self.configured_command(), args).await;
     }
 
     async fn tick(&self, pool: &PgPool) {
@@ -336,14 +319,39 @@ async fn completed_pass_blocks_scheduler_and_stale_job_until_next_poll(pool: PgP
     assert_eq!(server.queries(), [None]);
 
     // Пустой проход тоже опрашивается снова, когда истёк интервал.
-    Storage::from_pool(pool.clone())
-        .finish_pass(&[], Utc::now() - TimeDelta::minutes(11))
-        .await
-        .unwrap();
+    sqlx::query(
+        "UPDATE ingestion_state SET last_successful_request_at = now() - interval '11 minutes',
+                 last_pass_completed_at = now() - interval '11 minutes'",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
     laravel.tick(&pool).await;
     laravel.work().await;
     laravel.assert_queue_drained(&pool).await;
     assert_eq!(server.queries(), [None, None]);
+}
+
+#[sqlx::test(migrator = "briefly_searcher_storage::MIGRATOR")]
+async fn poll_interval_starts_after_slow_pass_publication(pool: PgPool) {
+    let server = FeedServer::start([(None, Reply::page(fixtures::BEFORE_1))]).await;
+    let mut laravel = Laravel::new(&pool, server.base_url());
+    laravel.poll_interval_secs = 2;
+    laravel.migrate().await;
+    laravel.tick(&pool).await;
+    sqlx::raw_sql(
+        "CREATE FUNCTION delay_feed_finish() RETURNS trigger LANGUAGE plpgsql AS $$
+         BEGIN PERFORM pg_sleep(3); RETURN NEW; END $$;
+         CREATE TRIGGER delay_feed_finish BEFORE UPDATE OF newest_fetched_id ON ingestion_state
+         FOR EACH ROW EXECUTE FUNCTION delay_feed_finish();",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    laravel.work().await;
+    laravel.tick(&pool).await;
+    assert_eq!(count(&pool, "SELECT count(*) FROM jobs").await, 0);
+    assert_eq!(server.queries(), [None]);
 }
 
 #[sqlx::test(migrator = "briefly_searcher_storage::MIGRATOR")]
@@ -417,7 +425,7 @@ async fn legacy_pass_resumes_and_retries_the_last_page_after_boundary_rollback(p
     laravel.migrate().await;
     let app = laravel::Application::configure()
         .for_testing(env!("CARGO_MANIFEST_DIR"))
-        .with_env("DATABASE_URL", &laravel.database_url)
+        .with_env("DATABASE_URL", cli::database_url(&pool))
         .with_providers(|providers| {
             providers.add(AdminWeb);
         })

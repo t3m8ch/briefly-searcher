@@ -172,7 +172,7 @@ async fn queue_and_normalizer_errors_are_escaped_and_stop_looking_current_after_
         .execute(&pool)
         .await
         .unwrap();
-    sqlx::query("UPDATE normalizer_state SET last_recalculation_started_at = now(), last_recalculation_duration_ms = 8")
+    sqlx::query("UPDATE normalizer_state SET normalized_up_to = 42, last_recalculation_started_at = now(), last_recalculation_duration_ms = 8")
         .execute(&pool).await.unwrap();
     app.get("/status")
         .await
@@ -180,6 +180,42 @@ async fn queue_and_normalizer_errors_are_escaped_and_stop_looking_current_after_
         .assert_see("после неё были успешные запросы")
         .assert_dont_see("ошибка загрузки")
         .assert_dont_see("normalize-error");
+}
+
+#[sqlx::test(migrations = false)]
+async fn normalization_worker_timeout_is_visible_until_successful_publication(pool: PgPool) {
+    let app = app(&pool);
+    migrate(&app).await;
+    let storage = Storage::from_pool(pool.clone());
+    let result = briefly_searcher_normalizer::Normalized {
+        posts: vec![],
+        articles: vec![],
+    };
+    let started = Utc::now() - chrono::TimeDelta::minutes(2);
+    storage
+        .replace_versioned_normalized(&result, 42, started, 1, 1)
+        .await
+        .unwrap();
+    sqlx::query(
+        r#"INSERT INTO failed_jobs (job_id, connection, queue, payload, error, failed_at)
+           VALUES ('normalizer', 'database', 'default', '{"job":"NormalizeArticles"}',
+                   'the job ran longer than its timeout of 75s <worker>', clock_timestamp() AT TIME ZONE 'UTC')"#,
+    ).execute(&pool).await.unwrap();
+    app.get("/status")
+        .await
+        .assert_ok()
+        .assert_see("Последняя ошибка нормализатора")
+        .assert_see_html("timeout of 75s &lt;worker&gt;");
+
+    // Пересчёт, начатый ещё до отказа другой задачи, может его разрешить публикацией.
+    storage
+        .replace_versioned_normalized(&result, 42, started, 1, 1)
+        .await
+        .unwrap();
+    app.get("/status")
+        .await
+        .assert_ok()
+        .assert_dont_see("timeout of 75s");
 }
 
 #[sqlx::test(migrator = "briefly_searcher_storage::MIGRATOR")]
