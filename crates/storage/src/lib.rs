@@ -8,7 +8,7 @@ mod normalization;
 mod search;
 pub use laravel_admin::{LaravelAdminSummary, QueueFailure};
 pub use normalization::{NormalizationPublication, NormalizerLock, NormalizerState};
-pub use search::{ArticleForReading, ArticlePartLink, SearchArticle};
+pub use search::SearchArticle;
 
 use chrono::{DateTime, Utc};
 use sqlx::migrate::Migrator;
@@ -82,14 +82,10 @@ pub struct AdminSummary {
     pub flood_wait_until: Option<DateTime<Utc>>,
     /// Последний успешный запрос к Telegram.
     pub last_successful_request_at: Option<DateTime<Utc>>,
-    /// Последний heartbeat основного цикла загрузчика.
-    pub last_heartbeat_at: Option<DateTime<Utc>>,
     /// Последняя ошибка загрузчика; после успешных запросов не очищается.
     pub last_error: Option<String>,
     /// Когда случилась последняя ошибка.
     pub last_error_at: Option<DateTime<Utc>>,
-    /// Когда загрузчик повторит попытку после ошибки.
-    pub next_attempt_at: Option<DateTime<Utc>>,
     pub normalized_up_to: Option<i64>,
     pub normalizer_heartbeat_at: Option<DateTime<Utc>>,
     pub normalizer_error: Option<String>,
@@ -295,40 +291,6 @@ impl Storage {
         Ok(())
     }
 
-    /// Записывает heartbeat загрузчика: его основной цикл жив.
-    pub async fn record_heartbeat(&self, at: DateTime<Utc>) -> Result<(), Error> {
-        sqlx::query!("UPDATE worker_state SET last_heartbeat_at = $1", at)
-            .execute(&self.pool)
-            .await?;
-        Ok(())
-    }
-
-    /// Записывает ошибку загрузчика и время следующей попытки.
-    ///
-    /// Прошлая ошибка заменяется новой; успешные запросы её не очищают.
-    pub async fn record_error(
-        &self,
-        error: &str,
-        at: DateTime<Utc>,
-        next_attempt_at: DateTime<Utc>,
-    ) -> Result<(), Error> {
-        sqlx::query!(
-            "UPDATE worker_state
-             SET last_error = $1, last_error_at = $2, next_attempt_at = $3",
-            error,
-            at,
-            next_attempt_at,
-        )
-        .execute(&self.pool)
-        .await?;
-        Ok(())
-    }
-
-    /// Собирает сводку для веб-админки.
-    pub async fn admin_summary(&self) -> Result<AdminSummary, Error> {
-        Self::read_admin_summary(&self.pool).await
-    }
-
     async fn read_admin_summary(
         executor: impl sqlx::PgExecutor<'_>,
     ) -> Result<AdminSummary, Error> {
@@ -347,10 +309,8 @@ impl Storage {
                 (SELECT count(*) FROM raw_posts) AS "raw_posts_count!",
                 i.flood_wait_until,
                 i.last_successful_request_at,
-                w.last_heartbeat_at,
                 w.last_error,
                 w.last_error_at,
-                w.next_attempt_at,
                 n.normalized_up_to,
                 n.last_heartbeat_at AS normalizer_heartbeat_at,
                 n.last_error AS normalizer_error,

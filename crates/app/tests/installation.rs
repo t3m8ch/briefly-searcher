@@ -8,7 +8,7 @@ use tokio::process::Command;
 async fn migrate(pool: &PgPool) -> std::process::Output {
     tokio::time::timeout(
         Duration::from_secs(15),
-        Command::new(env!("CARGO_BIN_EXE_briefly-searcher-laravel"))
+        Command::new(env!("CARGO_BIN_EXE_briefly-searcher"))
             .args(["migrate", "--force"])
             .current_dir("/")
             .env_clear()
@@ -134,9 +134,11 @@ async fn migrate_adopts_legacy_database_without_changing_history_or_boundaries(p
     assert_eq!(articles.len(), 1);
     assert_eq!(articles[0].id, 42);
     assert_eq!(articles[0].search_text, "Сохранённый текст");
-    let parts = storage.article_part_links(&[42]).await.unwrap();
-    assert_eq!(parts.len(), 1);
-    assert_eq!(parts[0].message_id, 42);
+    let parts: Vec<i64> = sqlx::query_scalar("SELECT message_id FROM posts WHERE article_id = 42")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(parts, [42]);
 }
 
 async fn migration_history(pool: &PgPool) -> Vec<String> {

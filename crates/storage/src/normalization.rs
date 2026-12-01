@@ -93,14 +93,6 @@ impl Storage {
         }
     }
 
-    pub async fn newest_fetched_id(&self) -> Result<Option<i64>, Error> {
-        Ok(
-            sqlx::query_scalar!("SELECT newest_fetched_id FROM ingestion_state")
-                .fetch_one(&self.pool)
-                .await?,
-        )
-    }
-
     /// Граница передаётся явно: загруженный позже блок не попадёт в пересчёт.
     /// Сравнение с NULL не выбирает ни одной строки.
     pub async fn normalization_input(&self, boundary: Option<i64>) -> Result<Vec<Message>, Error> {
@@ -136,21 +128,8 @@ impl Storage {
         Ok(())
     }
 
-    /// Обе таблицы и граница публикуются одной транзакцией. При любой ошибке
-    /// (включая FK/дубликат ID) прежний результат остаётся целиком.
-    pub async fn replace_normalized(
-        &self,
-        result: &Normalized,
-        boundary: Option<i64>,
-        started_at: DateTime<Utc>,
-        duration_ms: i64,
-    ) -> Result<(), Error> {
-        self.publish_normalized(result, boundary, started_at, duration_ms, None)
-            .await
-    }
-
-    /// Публикует результат Laravel-воркера вместе с версией его правил.
-    /// Вызывающий код держит общую блокировку нормализатора.
+    /// Обе таблицы, граница и версия правил публикуются одной транзакцией.
+    /// Вызывающий код держит блокировку нормализатора.
     pub async fn replace_versioned_normalized(
         &self,
         result: &Normalized,
@@ -158,24 +137,6 @@ impl Storage {
         started_at: DateTime<Utc>,
         duration_ms: i64,
         rules_version: i32,
-    ) -> Result<(), Error> {
-        self.publish_normalized(
-            result,
-            Some(boundary),
-            started_at,
-            duration_ms,
-            Some(rules_version),
-        )
-        .await
-    }
-
-    async fn publish_normalized(
-        &self,
-        result: &Normalized,
-        boundary: Option<i64>,
-        started_at: DateTime<Utc>,
-        duration_ms: i64,
-        rules_version: Option<i32>,
     ) -> Result<(), Error> {
         let saving_started = Instant::now();
         let mut tx = self.pool.begin().await?;
@@ -204,12 +165,10 @@ impl Storage {
         .execute(&mut *tx)
         .await?;
 
-        if let Some(version) = rules_version {
-            sqlx::query("UPDATE normalizer_state SET rules_version = $1")
-                .bind(version)
-                .execute(&mut *tx)
-                .await?;
-        }
+        sqlx::query("UPDATE normalizer_state SET rules_version = $1")
+            .bind(rules_version)
+            .execute(&mut *tx)
+            .await?;
 
         tx.commit().await?;
         Ok(())

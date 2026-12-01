@@ -7,10 +7,8 @@ use std::process::{Output, Stdio};
 use std::time::Duration;
 
 use axum::{Router, http::StatusCode, routing::get};
-use briefly_searcher::clock::SystemClock;
 use briefly_searcher::laravel_admin::AdminWeb;
-use briefly_searcher::loader::{Loader, Settings};
-use briefly_searcher_storage::Storage;
+use briefly_searcher_storage::{RawMessage, Storage};
 use chrono::{TimeDelta, Utc};
 use laravel::testing::MakesHttpRequests;
 use sqlx::{ConnectOptions, PgPool};
@@ -44,7 +42,7 @@ impl Laravel {
     async fn command(&self, args: &[&str]) -> Output {
         tokio::time::timeout(
             Duration::from_secs(15),
-            Command::new(env!("CARGO_BIN_EXE_briefly-searcher-laravel"))
+            Command::new(env!("CARGO_BIN_EXE_briefly-searcher"))
                 .args(args)
                 // Не читать .env разработчика.
                 .current_dir("/")
@@ -156,6 +154,28 @@ async fn scheduler_resumes_a_bounded_chunk_after_a_lost_job_and_worker_restart(p
     let state = storage.pass_state().await.unwrap();
     assert_eq!(state.resume_before, None);
     assert_eq!(state.newest_fetched_id, Some(29));
+
+    let rows: Vec<(i64, serde_json::Value, String)> = sqlx::query_as(
+        "SELECT message_id, payload, payload_schema FROM raw_posts ORDER BY message_id",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    for (id, payload, schema) in &rows {
+        assert_eq!(schema, "t.me/s html v1");
+        assert!(
+            payload["html"]
+                .as_str()
+                .unwrap()
+                .contains(&format!("data-post=\"brieflyru/{id}\""))
+        );
+    }
+    assert!(
+        rows[0].1["html"]
+            .as_str()
+            .unwrap()
+            .contains("Channel created")
+    );
 }
 
 #[sqlx::test(migrator = "briefly_searcher_storage::MIGRATOR")]
@@ -370,29 +390,24 @@ async fn legacy_pass_resumes_and_retries_the_last_page_after_boundary_rollback(p
     };
     old_migrator.run(&pool).await.unwrap();
     let storage = Storage::from_pool(pool.clone());
-    let settings = Settings {
-        page_size: 100,
-        request_delay: TimeDelta::zero(),
-        poll_interval: TimeDelta::zero(),
-        retry_delay: TimeDelta::zero(),
+    // Записываем состояние незавершённого прохода на схеме прошлого релиза.
+    let payload = serde_json::json!({});
+    let blocks = |ids: std::ops::RangeInclusive<i64>| {
+        ids.map(|message_id| RawMessage {
+            message_id,
+            payload: &payload,
+            payload_schema: "test",
+        })
+        .collect::<Vec<_>>()
     };
-    let first = FeedServer::start([
-        (None, Reply::page(fixtures::BEFORE_5)),
-        (Some(1), Reply::page(fixtures::BEFORE_1)),
-    ])
-    .await;
-    Loader::new(storage.clone(), first.source(), SystemClock, settings)
-        .run_pass()
+    storage
+        .finish_pass(&blocks(1..=1), Utc::now())
         .await
         .unwrap();
-
-    let interrupted = FeedServer::start([(None, Reply::page(fixtures::BEFORE_30))]).await;
-    assert!(
-        Loader::new(storage.clone(), interrupted.source(), SystemClock, settings)
-            .run_pass()
-            .await
-            .is_err()
-    );
+    storage
+        .save_page(&blocks(10..=29), Utc::now())
+        .await
+        .unwrap();
     let legacy_state = storage.pass_state().await.unwrap();
     assert_eq!(legacy_state.newest_fetched_id, Some(1));
     assert_eq!(legacy_state.resume_before, Some(10));

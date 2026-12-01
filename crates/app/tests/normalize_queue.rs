@@ -1,9 +1,6 @@
 //! Периодический пересчёт и публикация результата отдельным воркером Laravel.
 
-use std::{
-    process::{Output, Stdio},
-    time::Duration,
-};
+use std::{process::Output, time::Duration};
 
 use briefly_searcher_storage::{RawMessage, Storage};
 use chrono::Utc;
@@ -22,7 +19,7 @@ impl Laravel {
     async fn command(&self, args: &[&str]) -> Output {
         tokio::time::timeout(
             Duration::from_secs(15),
-            Command::new(env!("CARGO_BIN_EXE_briefly-searcher-laravel"))
+            Command::new(env!("CARGO_BIN_EXE_briefly-searcher"))
                 .args(args)
                 .current_dir("/")
                 .env_clear()
@@ -56,7 +53,7 @@ impl Laravel {
     }
 
     async fn normalization_jobs(&self, pool: &PgPool) -> i64 {
-        // Ленту в этих тестах наполняет старый загрузчик, а не FetchFeedChunk.
+        // В этих тестах блоки записывают фикстуры, а не FetchFeedChunk.
         sqlx::query("DELETE FROM jobs WHERE payload::jsonb->>'job' = 'FetchFeedChunk'")
             .execute(pool)
             .await
@@ -103,15 +100,21 @@ async fn scheduler_queues_only_after_completed_pass_and_worker_publishes_its_bou
     storage.finish_pass(&[], Utc::now()).await.unwrap();
     save_block(&storage, 2, false).await;
     assert_eq!(laravel.tick(&pool).await, 1);
-    assert!(storage.article_for_reading(1).await.unwrap().is_none());
+    assert!(storage.load_articles_for_index().await.unwrap().is_empty());
 
     laravel.work().await;
     assert_eq!(
         storage.normalizer_state().await.unwrap().normalized_up_to,
         Some(1)
     );
-    assert!(storage.article_for_reading(1).await.unwrap().is_some());
-    assert!(storage.article_for_reading(2).await.unwrap().is_none());
+    let articles = storage.load_articles_for_index().await.unwrap();
+    assert_eq!(
+        articles
+            .iter()
+            .map(|article| article.id)
+            .collect::<Vec<_>>(),
+        [1]
+    );
     assert_eq!(laravel.tick(&pool).await, 0);
 }
 
@@ -211,13 +214,19 @@ async fn publication_error_rolls_back_posts_articles_and_metadata(pool: PgPool) 
         storage.normalization_publication().await.unwrap(),
         Some(first)
     );
-    assert!(storage.article_for_reading(1).await.unwrap().is_some());
-    assert!(storage.article_for_reading(2).await.unwrap().is_none());
-    let links = storage.article_part_links(&[1, 2]).await.unwrap();
+    let articles = storage.load_articles_for_index().await.unwrap();
     assert_eq!(
-        links.iter().map(|link| link.message_id).collect::<Vec<_>>(),
+        articles
+            .iter()
+            .map(|article| article.id)
+            .collect::<Vec<_>>(),
         [1]
     );
+    let posts: Vec<i64> = sqlx::query_scalar("SELECT message_id FROM posts ORDER BY message_id")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(posts, [1]);
     assert_eq!(
         storage
             .normalizer_state()
@@ -256,7 +265,7 @@ async fn competing_workers_publish_the_completed_boundary_only_once(pool: PgPool
 }
 
 #[sqlx::test(migrator = "briefly_searcher_storage::MIGRATOR")]
-async fn queue_worker_respects_lock_of_legacy_normalizer(pool: PgPool) {
+async fn queue_worker_leaves_previous_publication_until_the_lock_is_released(pool: PgPool) {
     let laravel = Laravel::new(&pool).await;
     let storage = Storage::from_pool(pool.clone());
     save_block(&storage, 1, true).await;
@@ -274,38 +283,156 @@ async fn queue_worker_respects_lock_of_legacy_normalizer(pool: PgPool) {
     );
     lock.release().await.unwrap();
 
-    // Старый нормализатор может работать на БД после Laravel-миграции, не
-    // зная о новых колонках. Тот же результат получает новый ID публикации.
-    let before = storage
-        .normalizer_state()
+    assert_eq!(laravel.tick(&pool).await, 1);
+    laravel.work().await;
+    let second = storage.normalization_publication().await.unwrap().unwrap();
+    assert_eq!(second.normalized_up_to, 2);
+    assert_eq!(
+        second.rules_version,
+        Some(briefly_searcher::normalizer::RULES_VERSION)
+    );
+    assert_ne!(second.id, first.id);
+}
+
+#[sqlx::test(migrations = false)]
+async fn replacement_and_boundary_roll_back_together(pool: PgPool) {
+    use briefly_searcher_normalizer::{Article, ArticleStatus, Normalized, Post};
+    let _laravel = Laravel::new(&pool).await;
+    let at = chrono::Utc::now();
+    sqlx::query("INSERT INTO raw_posts (message_id, payload, payload_schema) VALUES (1, '{}', 'test'), (2, '{}', 'test')")
+        .execute(&pool).await.unwrap();
+    let storage = Storage::from_pool(pool.clone());
+    let mut result = Normalized {
+        articles: vec![Article {
+            id: 1,
+            title: None,
+            search_text: "Первый".into(),
+            status: ArticleStatus::Single,
+            declared_parts: None,
+            published_at: at,
+        }],
+        posts: vec![Post {
+            message_id: 1,
+            article_id: 1,
+            part_no: None,
+            text: "Первый".into(),
+            published_at: at,
+            forwarded_from: Some("Канал".into()),
+        }],
+    };
+    storage
+        .replace_versioned_normalized(&result, 1, at, 10, 1)
         .await
-        .unwrap()
-        .last_recalculation_started_at;
-    let mut worker = Command::new(env!("CARGO_BIN_EXE_briefly-searcher"))
-        .arg("normalizer")
-        .current_dir("/")
-        .env_clear()
-        .env("DATABASE_URL", &laravel.0)
-        .stdout(Stdio::null())
-        .kill_on_drop(true)
-        .spawn()
         .unwrap();
-    tokio::time::timeout(Duration::from_secs(5), async {
-        while storage
-            .normalizer_state()
+    result.articles[0].id = 2;
+    result.posts[0].message_id = 2;
+    result.posts[0].article_id = 999; // FK: вставка постов падает после вставки статей.
+    assert!(
+        storage
+            .replace_versioned_normalized(&result, 2, at, 20, 1)
+            .await
+            .is_err()
+    );
+    let ids: Vec<i64> = sqlx::query_scalar("SELECT id FROM articles")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(ids, [1]);
+    let ids: Vec<i64> = sqlx::query_scalar("SELECT message_id FROM posts")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(ids, [1]);
+    assert_eq!(
+        storage.normalizer_state().await.unwrap().normalized_up_to,
+        Some(1)
+    );
+    result.posts[0].article_id = 2;
+    result.posts[0].part_no = Some(1);
+    result.articles[0].declared_parts = Some(2);
+    storage
+        .replace_versioned_normalized(&result, 2, at, 20, 1)
+        .await
+        .unwrap();
+    let row: (i64, Option<i32>, Option<String>) =
+        sqlx::query_as("SELECT message_id, part_no, forwarded_from FROM posts")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(row, (2, Some(1), Some("Канал".into())));
+    assert_eq!(
+        storage.normalizer_state().await.unwrap().normalized_up_to,
+        Some(2)
+    );
+    storage
+        .replace_versioned_normalized(
+            &Normalized {
+                articles: vec![],
+                posts: vec![],
+            },
+            2,
+            at,
+            0,
+            2,
+        )
+        .await
+        .unwrap();
+    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM articles")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(count, 0);
+    assert_eq!(
+        storage.normalizer_state().await.unwrap().normalized_up_to,
+        Some(2)
+    );
+}
+
+#[sqlx::test(migrations = false)]
+async fn malformed_block_keeps_the_previous_publication_until_it_can_be_retried(pool: PgPool) {
+    let app = Laravel::new(&pool).await;
+    let storage = Storage::from_pool(pool.clone());
+    save_block(&storage, 1, true).await;
+    assert_eq!(app.tick(&pool).await, 1);
+    app.work().await;
+    let first = storage.normalization_publication().await.unwrap().unwrap();
+
+    let payload = serde_json::json!({});
+    storage
+        .finish_pass(
+            &[RawMessage {
+                message_id: 2,
+                payload: &payload,
+                payload_schema: "t.me/s html v1",
+            }],
+            Utc::now(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(app.tick(&pool).await, 1);
+    app.work().await;
+    assert_eq!(
+        storage.normalization_publication().await.unwrap(),
+        Some(first)
+    );
+    let state = storage.normalizer_state().await.unwrap();
+    assert!(state.last_error.unwrap().contains("блок 2"));
+    assert!(state.last_error_at.is_some());
+
+    sqlx::query("DELETE FROM raw_posts WHERE message_id = 2")
+        .execute(&pool)
+        .await
+        .unwrap();
+    save_block(&storage, 2, true).await;
+    assert_eq!(app.tick(&pool).await, 1);
+    app.work().await;
+    assert_eq!(
+        storage
+            .normalization_publication()
             .await
             .unwrap()
-            .last_recalculation_started_at
-            == before
-        {
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-    })
-    .await
-    .unwrap();
-    let legacy = storage.normalization_publication().await.unwrap().unwrap();
-    assert_eq!(legacy.normalized_up_to, 2);
-    assert_eq!(legacy.rules_version, None);
-    assert_ne!(legacy.id, first.id);
-    worker.kill().await.unwrap();
+            .unwrap()
+            .normalized_up_to,
+        2
+    );
 }

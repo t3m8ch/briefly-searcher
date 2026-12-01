@@ -6,12 +6,12 @@
 {%- endmacro -%}
 {%- macro event_row(e, future) -%}
 <div class="j-row{% if future %} future{% endif %}">
-  <span class="j-when">{% call moment(e.at) %}{% endcall %}</span><span class="j-rel">{{ e.at.relative }}</span>
-  <span class="j-mark"><i class="j-dot{% if future %} future{% endif %} {{ e.tone.class() }}"></i></span>
-  <span class="j-what"><span class="j-when-inline">{% call moment(e.at) %}{% endcall %} · {{ e.at.relative }}</span>{{ e.what }}</span>
+  <span class="j-when">{{ moment(e.at) }}</span><span class="j-rel">{{ e.at.relative }}</span>
+  <span class="j-mark"><i class="j-dot{% if future %} future{% endif %} {{ e.tone }}"></i></span>
+  <span class="j-what"><span class="j-when-inline">{{ moment(e.at) }} · {{ e.at.relative }}</span>{{ e.what }}</span>
 </div>
-{%- if let Some(note) = e.note %}
-<span class="j-gap"></span><div class="j-note {{ note.tone.class() }}">└ {{ note.text }}</div>
+{%- if e.note is not none %}{% set note = e.note %}
+<span class="j-gap"></span><div class="j-note {{ note.tone }}">└ {{ note.text }}</div>
 {%- endif %}
 {%- endmacro %}
 <html lang="ru">
@@ -73,55 +73,55 @@
     сбросила бы выделение; после снятия выделения обновление продолжается. -#}
 <main class="box" id="status" hx-get="/status" hx-trigger="every 1s [nothingSelected()]" hx-swap="innerHTML settle:0ms">
 {%- block status %}
-<div class="t-prompt">$ briefly-searcher status · сводка на {% call moment(s.now) %}{% endcall %}</div>
-<div class="t-status"><span class="t-dot {{ s.loader.tone.class() }}"></span>{{ s.loader_label }} — <span class="{{ s.loader.tone.class() }}">{{ s.loader.title }}</span></div>
+<div class="t-prompt">Сводка на {{ moment(s.now) }}</div>
+<div class="t-status"><span class="t-dot {{ s.loader.tone }}"></span>Загрузчик веб-ленты — <span class="{{ s.loader.tone }}">{{ s.loader.title }}</span></div>
 <div class="head">
   <span class="t-label">Состояние:</span><span class="t-dim">{{ s.loader.why }}</span>
   <span class="t-label">{{ s.history.label }}:</span><span><b>{{ s.history.main }}</b> <span class="t-dim">— {{ s.history.detail }}</span></span>
   <span class="t-label">raw_posts:</span><span>{{ s.raw_posts }}</span>
   <span class="t-label">newest_fetched_id:</span>
-  {%- if let Some(id) = s.newest_fetched_id %}<span>{{ id }}</span>{% else %}<span class="t-dim">NULL</span>{% endif %}
+  {%- if s.newest_fetched_id is not none %}{% set id = s.newest_fetched_id %}<span>{{ id }}</span>{% else %}<span class="t-dim">NULL</span>{% endif %}
 </div>
 <div class="journal-title">Журнал:</div>
 <div class="j">
 {%- for e in s.future %}
-{% call event_row(e, true) %}{% endcall %}
+{{ event_row(e, true) }}
 {%- endfor %}
-<div class="j-now">── сейчас · {% call moment(s.now) %}{% endcall %}</div>
+<div class="j-now">── сейчас · {{ moment(s.now) }}</div>
 {%- for e in s.past %}
-{% call event_row(e, false) %}{% endcall %}
+{{ event_row(e, false) }}
 {%- else %}
 <div class="j-row"><span class="j-when"></span><span class="j-rel"></span><span class="j-mark"></span><span class="j-what t-dim">событий ещё не было</span></div>
 {%- endfor %}
 </div>
 <section aria-label="Нормализатор">
 <h2 class="t-status">Нормализатор</h2>
-{% if !s.normalizer.ready %}<p class="t-dim">Результата ещё нет: первый пересчёт не завершён.</p>{% endif %}
+{% if not s.normalizer.ready %}<p class="t-dim">Результата ещё нет: первый пересчёт не завершён.</p>{% endif %}
 <div class="head">
-  <span class="t-label">{{ s.normalizer.activity_label }}</span>
-  {% if let Some(at) = s.normalizer.heartbeat %}<span>{% call moment(at) %}{% endcall %} · {{ at.relative }}</span>{% else %}<span class="t-dim">ещё не запускался</span>{% endif %}
+  <span class="t-label">Последняя проверка нормализации:</span>
+  {% if s.normalizer.heartbeat is not none %}{% set at = s.normalizer.heartbeat %}<span>{{ moment(at) }} · {{ at.relative }}</span>{% else %}<span class="t-dim">ещё не запускался</span>{% endif %}
 </div>
 <div class="head">
-  <span class="t-label">normalized_up_to:</span>{% if let Some(id) = s.normalizer.boundary %}<span>{{ id }}</span>{% else %}<span class="t-dim">NULL · граница результата ещё не задана</span>{% endif %}
-  <span class="t-label">Отставание по ID:</span>{% if let Some(lag) = s.normalizer.lag %}<span>{{ lag }}</span>{% else %}<span class="t-dim">граница загрузки ещё не задана</span>{% endif %}
+  <span class="t-label">normalized_up_to:</span>{% if s.normalizer.boundary is not none %}{% set id = s.normalizer.boundary %}<span>{{ id }}</span>{% else %}<span class="t-dim">NULL · граница результата ещё не задана</span>{% endif %}
+  <span class="t-label">Отставание по ID:</span>{% if s.normalizer.lag is not none %}{% set lag = s.normalizer.lag %}<span>{{ lag }}</span>{% else %}<span class="t-dim">граница загрузки ещё не задана</span>{% endif %}
 </div>
-{% if let Some(message) = s.normalizer.publication_status %}<p>{{ message }}</p>{% endif %}
+{% if s.normalizer.publication_status is not none %}{% set message = s.normalizer.publication_status %}<p>{{ message }}</p>{% endif %}
 {% if s.normalizer.ready %}
 <div class="head">
-  <span class="t-label">Последний пересчёт:</span>{% if let Some(at) = s.normalizer.recalculation %}<span>{% call moment(at) %}{% endcall %} · {{ at.relative }}</span>{% else %}<span>—</span>{% endif %}
-  <span class="t-label">Длительность:</span>{% if let Some(duration) = s.normalizer.duration %}<span>{{ duration }}</span>{% else %}<span>—</span>{% endif %}
+  <span class="t-label">Последний пересчёт:</span>{% if s.normalizer.recalculation is not none %}{% set at = s.normalizer.recalculation %}<span>{{ moment(at) }} · {{ at.relative }}</span>{% else %}<span>—</span>{% endif %}
+  <span class="t-label">Длительность:</span>{% if s.normalizer.duration is not none %}{% set duration = s.normalizer.duration %}<span>{{ duration }}</span>{% else %}<span>—</span>{% endif %}
   <span class="t-label">Посты:</span><span>{{ s.normalizer.posts }}</span>
   <span class="t-label">Статьи:</span><span>single: {{ s.normalizer.single }} · complete: {{ s.normalizer.complete }} · incomplete: {{ s.normalizer.incomplete }}</span>
   <span class="t-label">Не стали постами:</span><span>{{ s.normalizer.excluded }} <span class="t-dim">блоков до normalized_up_to</span></span>
 </div>
 {% endif %}
-{% if let Some(error) = s.normalizer.error %}
-<p class="t-bad">Последняя ошибка нормализатора{% if let Some(at) = s.normalizer.error_at %} · {% call moment(at) %}{% endcall %}{% endif %}: {{ error }}</p>
+{% if s.normalizer.error is not none %}{% set error = s.normalizer.error %}
+<p class="t-bad">Последняя ошибка нормализатора{% if s.normalizer.error_at is not none %}{% set at = s.normalizer.error_at %} · {{ moment(at) }}{% endif %}: {{ error }}</p>
 {% endif %}
 <h3>Последние неполные статьи</h3>
 <ul>
 {% for article in s.normalizer.articles %}
-<li>{{ article.title }}: {% for part in article.parts %}<a href="{{ part.url }}">{{ part.id }}</a>{% if !loop.last %}, {% endif %}{% endfor %}</li>
+<li>{{ article.title }}: {% for part in article.parts %}<a href="{{ part.url }}">{{ part.id }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</li>
 {% else %}<li class="t-dim">Неполных статей нет.</li>{% endfor %}
 </ul>
 </section>

@@ -115,7 +115,7 @@ async fn failed_rebuild_keeps_previous_search_results_and_retries_same_publicati
 }
 
 fn laravel(pool: &PgPool) -> Command {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_briefly-searcher-laravel"));
+    let mut command = Command::new(env!("CARGO_BIN_EXE_briefly-searcher"));
     command
         .current_dir("/")
         .env_clear()
@@ -299,7 +299,12 @@ async fn search_finds_second_part_and_links_to_the_full_article(pool: PgPool) {
         .assert_see_html("<h1>Через пролив</h1>")
         .assert_see_html(r#"<time datetime="2026-11-01">2026-11-01</time>"#)
         .assert_see("В архиве есть не все части этой статьи.")
-        .assert_see_html("Начало рейса\n\nВ порт вошёл ледокол &#60;примечание&#62;")
+        .assert_see_html("Начало рейса\n\nВ порт вошёл ледокол &lt;примечание&gt;")
         .assert_dont_see_html("Через пролив\n\nНачало рейса");
     app.get("/articles/999").await.assert_not_found();
+    app.get("/search?q=%22%3E%3Ctag%3E")
+        .await
+        .assert_ok()
+        .assert_see_html(r#"value="&quot;&gt;&lt;tag&gt;""#)
+        .assert_dont_see_html("<tag>");
 }

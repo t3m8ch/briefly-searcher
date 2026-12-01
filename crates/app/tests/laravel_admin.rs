@@ -1,6 +1,8 @@
 //! HTTP-сводка Laravel над PostgreSQL.
 
 use briefly_searcher::laravel_admin::AdminWeb;
+use briefly_searcher_storage::{RawMessage, Storage};
+use chrono::Utc;
 use laravel::testing::{MakesConsoleRequests, MakesHttpRequests};
 use sqlx::{ConnectOptions, PgPool};
 
@@ -70,7 +72,12 @@ async fn only_loopback_clients_with_loopback_hosts_can_read_admin(pool: PgPool) 
         .header("X-Forwarded-For", "127.0.0.1")
         .await
         .assert_forbidden();
-    app.post("/status").await.assert_status(405);
+    use laravel::http::Method;
+    for method in [Method::POST, Method::PUT, Method::PATCH, Method::DELETE] {
+        for path in ["/", "/status"] {
+            app.request(method.clone(), path).await.assert_status(405);
+        }
+    }
 }
 
 #[sqlx::test(migrator = "briefly_searcher_storage::MIGRATOR")]
@@ -156,8 +163,8 @@ async fn queue_and_normalizer_errors_are_escaped_and_stop_looking_current_after_
         .await
         .assert_ok()
         .assert_see("ошибка загрузки")
-        .assert_see_html("&#60;feed-error&#62;")
-        .assert_see_html("&#60;normalize-error&#62;")
+        .assert_see_html("&lt;feed-error&gt;")
+        .assert_see_html("&lt;normalize-error&gt;")
         .assert_dont_see_html("<feed-error>")
         .assert_dont_see_html("<normalize-error>")
         .assert_dont_see("unrelated error");
@@ -247,4 +254,87 @@ async fn queued_work_is_distinct_from_a_worker_processing_a_chunk(pool: PgPool) 
         .assert_ok()
         .assert_see("задача в очереди")
         .assert_dont_see("задача выполняется");
+}
+
+#[sqlx::test(migrations = false)]
+async fn summary_limits_incomplete_articles_and_orders_their_parts(pool: PgPool) {
+    migrate(&app(&pool)).await;
+    sqlx::query("INSERT INTO raw_posts (message_id, payload, payload_schema) SELECT id, '{}', 'test' FROM generate_series(1, 100) id").execute(&pool).await.unwrap();
+    sqlx::query("INSERT INTO articles (id, title, search_text, status, published_at) SELECT id, 'Материал', 'Текст', 'incomplete', '2026-11-14T00:00:00Z'::timestamptz FROM generate_series(1, 21) id").execute(&pool).await.unwrap();
+    sqlx::query("INSERT INTO posts (message_id, article_id, part_no, text, published_at) VALUES (21, 21, 3, 'Третья', now()), (22, 21, 1, 'Первая', now())").execute(&pool).await.unwrap();
+    let summary = Storage::from_pool(pool)
+        .laravel_admin_summary()
+        .await
+        .unwrap()
+        .common;
+    assert_eq!(summary.incomplete_articles_count, 21);
+    assert_eq!(summary.incomplete_articles.0.len(), 20);
+    assert_eq!(summary.incomplete_articles.0[0].id, 21);
+    assert_eq!(summary.incomplete_articles.0[19].id, 2);
+    assert_eq!(summary.incomplete_articles.0[0].part_ids, [22, 21]);
+    assert_eq!(summary.posts_count, 2);
+}
+
+#[sqlx::test(migrations = false)]
+async fn summary_counts_only_blocks_in_published_normalization(pool: PgPool) {
+    migrate(&app(&pool)).await;
+    let storage = Storage::from_pool(pool);
+    let payload = serde_json::json!({});
+    let messages: Vec<_> = (1..=5)
+        .map(|message_id| RawMessage {
+            message_id,
+            payload: &payload,
+            payload_schema: "test",
+        })
+        .collect();
+    storage
+        .finish_pass(&messages[..4], Utc::now())
+        .await
+        .unwrap();
+    storage.save_page(&messages[4..], Utc::now()).await.unwrap();
+    let at = "2026-11-14T01:00:00Z".parse().unwrap();
+    let result = briefly_searcher_normalizer::Normalized {
+        posts: vec![],
+        articles: vec![],
+    };
+    storage
+        .replace_versioned_normalized(&result, 3, at, 42, 1)
+        .await
+        .unwrap();
+    let summary = storage.laravel_admin_summary().await.unwrap().common;
+    assert_eq!(summary.normalized_up_to, Some(3));
+    assert_eq!(summary.posts_count, 0);
+    assert_eq!(summary.excluded_blocks_count, 3);
+    assert_eq!(summary.single_articles_count, 0);
+    assert_eq!(summary.complete_articles_count, 0);
+    assert_eq!(summary.incomplete_articles_count, 0);
+    assert_eq!(summary.normalizer_recalculation_started_at, Some(at));
+    assert!(summary.normalizer_recalculation_duration_ms.unwrap() >= 42);
+    assert!(summary.incomplete_articles.0.is_empty());
+}
+
+#[sqlx::test(migrations = false)]
+async fn admin_links_all_saved_parts_without_exposing_the_telegram_session(pool: PgPool) {
+    let app = app(&pool);
+    migrate(&app).await;
+    sqlx::query("INSERT INTO telegram_session (session) VALUES ('SECRET-SESSION-7f3a')")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO raw_posts (message_id, payload, payload_schema) VALUES (101, '{}', 'test'), (103, '{}', 'test')")
+        .execute(&pool).await.unwrap();
+    sqlx::query("INSERT INTO articles (id, title, search_text, status, published_at) VALUES (101, '<b>Материал</b>', 'Текст', 'incomplete', now())")
+        .execute(&pool).await.unwrap();
+    sqlx::query("INSERT INTO posts (message_id, article_id, part_no, text, published_at) VALUES (101, 101, 1, 'Первая', now()), (103, 101, 3, 'Третья', now())")
+        .execute(&pool).await.unwrap();
+    for path in ["/", "/status"] {
+        app.get(path)
+            .await
+            .assert_ok()
+            .assert_see_html("&lt;b&gt;Материал&lt;/b&gt;")
+            .assert_see_html(r#"href="https://t.me/brieflyru/101""#)
+            .assert_see_html(r#"href="https://t.me/brieflyru/103""#)
+            .assert_dont_see("SECRET-SESSION-7f3a")
+            .assert_dont_see("telegram_session");
+    }
 }

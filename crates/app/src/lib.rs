@@ -1,9 +1,11 @@
-//! Процессы Briefly Searcher, которые бинарник запускает командами.
+//! Адаптеры Briefly Searcher для Laravel.
 
-pub mod clock;
 pub mod feed_timing;
 pub mod laravel_admin;
 pub mod laravel_search;
-pub mod loader;
 pub mod normalizer;
-pub mod web;
+
+fn register_views(app: &mut laravel::container::Registrar) {
+    app.views()
+        .namespace("briefly", laravel::embed!("resources/views"));
+}

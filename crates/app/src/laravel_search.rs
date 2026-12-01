@@ -4,19 +4,18 @@ use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
 use std::time::Instant;
 
-use askama::Template;
-use axum::extract::{Path, Query};
-use axum::response::Html;
 use briefly_searcher_search::{Article as IndexArticle, ArticleIndex};
 use briefly_searcher_storage::{SearchArticle, Storage};
 use chrono::{DateTime, Utc};
+use laravel::axum::extract::{Path, Query};
 use laravel::config::{Config, Env, Section};
 use laravel::container::{Container, Inject, Registrar};
 use laravel::db::{default_connection_for, sqlx::Postgres};
 use laravel::foundation::{Host, ServiceProvider};
 use laravel::model::model;
 use laravel::time::{Timestamp, ToSpan};
-use serde::Deserialize;
+use laravel::view::{View, view};
+use serde::{Deserialize, Serialize};
 
 /// Регистрирует маршруты и индекс; индекс прогревается только для веб-процесса.
 pub struct SearchWeb {
@@ -41,6 +40,7 @@ impl ServiceProvider for SearchWeb {
     }
 
     fn register(&self, app: &mut Registrar) {
+        crate::register_views(app);
         app.singleton(|_| SearchIndex::warm());
         if self.serving {
             app.ticks()
@@ -166,13 +166,13 @@ struct SearchQuery {
     q: Option<String>,
 }
 
-#[derive(Template)]
-#[template(path = "search.html")]
+#[derive(Serialize)]
 struct SearchPage<'a> {
     query: &'a str,
     results: Vec<ResultRow>,
 }
 
+#[derive(Serialize)]
 struct ResultRow {
     id: i64,
     parts: Vec<PartLink>,
@@ -180,6 +180,7 @@ struct ResultRow {
     date: String,
 }
 
+#[derive(Serialize)]
 struct PartLink {
     url: String,
     label: String,
@@ -189,7 +190,7 @@ async fn search(
     Query(params): Query<SearchQuery>,
     search: Inject<SearchIndex>,
     config: Section<SearchConfig>,
-) -> laravel::Result<Html<String>> {
+) -> laravel::Result<View> {
     let query = params.q.as_deref().unwrap_or_default().trim();
     let hits = if query.is_empty() {
         Vec::new()
@@ -226,11 +227,10 @@ async fn search(
             date: hit.published_at.format("%Y-%m-%d").to_string(),
         })
         .collect();
-    Ok(Html(SearchPage { query, results }.render()?))
+    Ok(view("briefly::search", SearchPage { query, results }))
 }
 
-#[derive(Template)]
-#[template(path = "article.html")]
+#[derive(Serialize)]
 struct ArticlePage<'a> {
     title: &'a str,
     text: &'a str,
@@ -238,7 +238,7 @@ struct ArticlePage<'a> {
     incomplete: bool,
 }
 
-async fn article(Path(id): Path<i64>) -> laravel::Result<Html<String>> {
+async fn article(Path(id): Path<i64>) -> laravel::Result<View> {
     let article = Article::find(id)
         .await?
         .ok_or_else(|| laravel::abort_with(404, "статья не найдена"))?;
@@ -251,13 +251,13 @@ async fn article(Path(id): Path<i64>) -> laravel::Result<Html<String>> {
                 .or_else(|| rest.is_empty().then_some(rest))
         })
         .unwrap_or(&article.search_text);
-    Ok(Html(
+    Ok(view(
+        "briefly::article",
         ArticlePage {
             title: title.unwrap_or("Статья"),
             text,
             date: as_utc(article.published_at).format("%Y-%m-%d").to_string(),
             incomplete: article.status == "incomplete",
-        }
-        .render()?,
+        },
     ))
 }

@@ -25,8 +25,8 @@
   <input id="q" name="q" type="search" value="{{ query }}">
   <button type="submit">Найти</button>
 </form>
-{% if !query.is_empty() %}
-  {% if results.is_empty() %}
+{% if query %}
+  {% if not results %}
   <p>Ничего не найдено.</p>
   {% else %}
   <ol>
@@ -34,7 +34,7 @@
     <li>
       <a href="/articles/{{ hit.id }}">{{ hit.label }}</a>
       <time datetime="{{ hit.date }}">{{ hit.date }}</time>
-      {% if !hit.parts.is_empty() %}
+      {% if hit.parts %}
       <div class="part-links" aria-label="Ссылки на посты в Telegram">
         {% for part in hit.parts %}<a href="{{ part.url }}">{{ part.label }}</a>{% endfor %}
       </div>
