@@ -4,6 +4,8 @@ use std::process::ExitCode;
 
 #[path = "laravel/feed_chunk.rs"]
 mod feed_chunk;
+#[path = "laravel/normalize_articles.rs"]
+mod normalize_articles;
 
 fn main() -> ExitCode {
     laravel::Application::configure()
@@ -17,5 +19,6 @@ fn main() -> ExitCode {
                 .on_connection("database")
                 .every_minute();
         })
+        .with_schedule(normalize_articles::schedule)
         .run()
 }

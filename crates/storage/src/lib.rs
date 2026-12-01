@@ -5,7 +5,7 @@
 
 mod normalization;
 mod search;
-pub use normalization::{NormalizerLock, NormalizerState};
+pub use normalization::{NormalizationPublication, NormalizerLock, NormalizerState};
 pub use search::{ArticleForReading, ArticlePartLink, SearchArticle};
 
 use chrono::{DateTime, Utc};
