@@ -9,6 +9,9 @@ use chrono::{DateTime, TimeDelta, Utc};
 
 use crate::clock::Clock;
 
+/// Увеличивать при изменении разбора блоков или правил построения постов и статей.
+pub const RULES_VERSION: i32 = 1;
+
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error("нормализатор уже запущен: advisory-блокировку держит другой экземпляр")]
@@ -100,19 +103,7 @@ impl<C: Clock> Normalizer<C> {
     async fn poll(&self, force: bool) -> Result<bool, Error> {
         let result = self.recalculate_if_needed(force).await;
         if let Err(error) = &result {
-            // Подробности ошибок БД могут содержать значения строк. В состоянии
-            // оставляем безопасное описание, а не payload или текст публикации.
-            let text = match error {
-                Error::Storage(_) => "ошибка хранилища при пересчёте".to_owned(),
-                _ => error.to_string(),
-            };
-            if let Err(error) = self
-                .storage
-                .record_normalizer_error(&text, self.clock.now())
-                .await
-            {
-                tracing::error!(%error, "не удалось записать ошибку нормализатора");
-            }
+            record_error(&self.storage, error, self.clock.now()).await;
         }
         result
     }
@@ -126,28 +117,96 @@ impl<C: Clock> Normalizer<C> {
         if !force && boundary <= state.normalized_up_to {
             return Ok(false);
         }
-        let started_at = self.clock.now();
-        let started = Instant::now();
-        let input = self.storage.normalization_input(boundary).await?;
-        let messages = input
-            .iter()
-            .map(parse_message)
-            .collect::<Result<Vec<_>, _>>()?;
-        let normalized = normalize(&messages);
-        self.storage
-            .replace_normalized(
-                &normalized,
-                boundary,
-                started_at,
-                started.elapsed().as_millis().min(i64::MAX as u128) as i64,
-            )
-            .await?;
-        tracing::info!(
-            ?boundary,
-            posts = normalized.posts.len(),
-            articles = normalized.articles.len(),
-            "пересчёт завершён"
-        );
+        recalculate(
+            &self.storage,
+            Recalculation::Legacy(boundary),
+            self.clock.now(),
+        )
+        .await?;
         Ok(true)
     }
+}
+
+/// Один запуск воркера. Блокировка общая со старым нормализатором.
+pub async fn run_queued(storage: &Storage) -> Result<(), Error> {
+    let Some(lock) = storage.try_lock_normalizer().await? else {
+        return Ok(());
+    };
+    let result: Result<(), Error> = async {
+        if let Some(boundary) = storage
+            .pending_normalization_boundary(RULES_VERSION)
+            .await?
+        {
+            recalculate(storage, Recalculation::Versioned(boundary), Utc::now()).await?;
+        }
+        Ok(())
+    }
+    .await;
+    if let Err(error) = &result {
+        record_error(storage, error, Utc::now()).await;
+    }
+    let release = lock.release().await;
+    result?;
+    release?;
+    Ok(())
+}
+
+async fn record_error(storage: &Storage, error: &Error, at: DateTime<Utc>) {
+    // Подробности ошибок БД могут содержать значения строк.
+    let text = match error {
+        Error::Storage(_) => "ошибка хранилища при пересчёте".to_owned(),
+        _ => error.to_string(),
+    };
+    if let Err(error) = storage.record_normalizer_error(&text, at).await {
+        tracing::error!(%error, "не удалось записать ошибку нормализатора");
+    }
+}
+
+enum Recalculation {
+    Legacy(Option<i64>),
+    Versioned(i64),
+}
+
+async fn recalculate(
+    storage: &Storage,
+    recalculation: Recalculation,
+    started_at: DateTime<Utc>,
+) -> Result<(), Error> {
+    let boundary = match recalculation {
+        Recalculation::Legacy(boundary) => boundary,
+        Recalculation::Versioned(boundary) => Some(boundary),
+    };
+    let started = Instant::now();
+    let input = storage.normalization_input(boundary).await?;
+    let messages = input
+        .iter()
+        .map(parse_message)
+        .collect::<Result<Vec<_>, _>>()?;
+    let normalized = normalize(&messages);
+    let duration_ms = i64::try_from(started.elapsed().as_millis()).unwrap_or(i64::MAX);
+    match recalculation {
+        Recalculation::Versioned(boundary) => {
+            storage
+                .replace_versioned_normalized(
+                    &normalized,
+                    boundary,
+                    started_at,
+                    duration_ms,
+                    RULES_VERSION,
+                )
+                .await?;
+        }
+        Recalculation::Legacy(boundary) => {
+            storage
+                .replace_normalized(&normalized, boundary, started_at, duration_ms)
+                .await?
+        }
+    }
+    tracing::info!(
+        ?boundary,
+        posts = normalized.posts.len(),
+        articles = normalized.articles.len(),
+        "пересчёт завершён"
+    );
+    Ok(())
 }

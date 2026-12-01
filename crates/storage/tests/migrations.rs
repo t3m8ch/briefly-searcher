@@ -1,4 +1,4 @@
-use briefly_searcher_storage::Storage;
+use briefly_searcher_storage::{MIGRATOR, Storage};
 use sqlx::PgPool;
 
 /// Столбцы таблиц части 1: (таблица, столбец, тип, допускает NULL).
@@ -59,7 +59,7 @@ const EXPECTED_COLUMNS: &[(&str, &str, &str, bool)] = &[
 
 #[sqlx::test(migrations = false)]
 async fn migrate_creates_loader_schema_on_empty_database(pool: PgPool) {
-    Storage::from_pool(pool.clone()).migrate().await.unwrap();
+    MIGRATOR.run(&pool).await.unwrap();
 
     let columns = sqlx::query!(
         r#"
@@ -135,9 +135,8 @@ async fn migrate_creates_loader_schema_on_empty_database(pool: PgPool) {
 
 #[sqlx::test(migrations = false)]
 async fn migrate_is_idempotent(pool: PgPool) {
-    let storage = Storage::from_pool(pool);
-    storage.migrate().await.unwrap();
-    storage.migrate().await.unwrap();
+    MIGRATOR.run(&pool).await.unwrap();
+    MIGRATOR.run(&pool).await.unwrap();
 }
 
 #[sqlx::test]
@@ -218,7 +217,7 @@ async fn migrate_upgrades_loader_database(pool: PgPool) {
         .execute(&pool)
         .await
         .unwrap();
-    Storage::from_pool(pool.clone()).migrate().await.unwrap();
+    MIGRATOR.run(&pool).await.unwrap();
     let boundary: Option<i64> = sqlx::query_scalar("SELECT normalized_up_to FROM normalizer_state")
         .fetch_one(&pool)
         .await
