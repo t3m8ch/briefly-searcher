@@ -41,6 +41,16 @@ pub struct PassState {
     pub resume_before: Option<i64>,
 }
 
+/// Согласованный снимок курсора и сроков для scheduler и воркера загрузки.
+#[derive(Clone, Copy, Debug)]
+pub struct FeedScheduleState {
+    pub newest_fetched_id: Option<i64>,
+    pub resume_before: Option<i64>,
+    pub flood_wait_until: Option<DateTime<Utc>>,
+    pub last_successful_request_at: Option<DateTime<Utc>>,
+    pub last_request_at: Option<DateTime<Utc>>,
+}
+
 /// Сообщение Telegram для вставки в `raw_posts`.
 #[derive(Clone, Copy, Debug)]
 pub struct RawMessage<'a> {
@@ -250,6 +260,30 @@ impl Storage {
         .await?;
         tx.commit().await?;
         Ok(saved)
+    }
+
+    /// Читает сроки и сохранённый курсор в одном снимке PostgreSQL.
+    pub async fn feed_schedule_state(&self) -> Result<FeedScheduleState, Error> {
+        Ok(sqlx::query_as!(
+            FeedScheduleState,
+            r#"
+            SELECT newest_fetched_id, flood_wait_until, last_successful_request_at,
+                GREATEST(last_request_at, last_successful_request_at) AS last_request_at,
+                (SELECT min(message_id) FROM raw_posts
+                 WHERE message_id > COALESCE(s.newest_fetched_id, 0)) AS resume_before
+            FROM ingestion_state s
+            "#
+        )
+        .fetch_one(&self.pool)
+        .await?)
+    }
+
+    /// Отмечает обращение к источнику независимо от того, сохранилась ли страница.
+    pub async fn record_feed_request(&self, at: DateTime<Utc>) -> Result<(), Error> {
+        sqlx::query!("UPDATE ingestion_state SET last_request_at = $1", at)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
     }
 
     /// Срок паузы после `FLOOD_WAIT`, записанный последним; может быть уже в

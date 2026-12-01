@@ -11,11 +11,6 @@ fn main() -> ExitCode {
             config.discover(env!("CARGO_CRATE_NAME"), env);
         })
         .with_migrations(laravel::db::migrations!("database/migrations"))
-        .with_schedule(|schedule, _| {
-            schedule
-                .job(feed_chunk::FetchFeedChunk)
-                .on_connection("database")
-                .every_minute();
-        })
+        .with_schedule(|schedule, _| feed_chunk::schedule(schedule))
         .run()
 }

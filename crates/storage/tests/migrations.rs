@@ -17,6 +17,12 @@ const EXPECTED_COLUMNS: &[(&str, &str, &str, bool)] = &[
         "timestamp with time zone",
         true,
     ),
+    (
+        "ingestion_state",
+        "last_request_at",
+        "timestamp with time zone",
+        true,
+    ),
     ("raw_posts", "message_id", "bigint", false),
     ("raw_posts", "payload", "jsonb", false),
     ("raw_posts", "payload_schema", "text", false),
