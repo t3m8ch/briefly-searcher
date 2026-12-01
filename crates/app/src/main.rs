@@ -1,4 +1,4 @@
-//! Бинарник Briefly Searcher: разовые административные команды и долгоживущие процессы.
+//! Прежние точки входа загрузчика, нормализатора и веб-админки.
 
 mod config;
 
@@ -16,7 +16,7 @@ use clap::{Parser, Subcommand};
 use envconfig::Envconfig;
 use tracing_subscriber::EnvFilter;
 
-use crate::config::{DatabaseConfig, LoaderConfig, NormalizerConfig, WebConfig};
+use crate::config::{LoaderConfig, NormalizerConfig, WebConfig};
 
 /// Адрес Telegram, у которого загрузчик читает веб-ленту `/s/<канал>`.
 const TELEGRAM_BASE_URL: &str = "https://t.me";
@@ -37,8 +37,6 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Применить миграции схемы к БД из DATABASE_URL и завершиться.
-    Migrate,
     /// Пересчитывать посты и статьи по завершённой границе загрузки.
     Normalizer,
     /// Загружать веб-ленту канала TELEGRAM_CHANNEL в БД, повторяя проходы
@@ -59,21 +57,10 @@ async fn main() -> anyhow::Result<()> {
         .init();
 
     match Cli::parse().command {
-        Command::Migrate => migrate().await,
         Command::Normalizer => run_normalizer().await,
         Command::Loader => run_loader().await,
         Command::Web => serve_web().await,
     }
-}
-
-async fn migrate() -> anyhow::Result<()> {
-    let config = DatabaseConfig::init_from_env()
-        .context("не удалось прочитать конфигурацию из окружения")?;
-    let storage = Storage::connect(&config.database_url).await?;
-    tracing::info!("применяю миграции");
-    storage.migrate().await.context("команда migrate")?;
-    tracing::info!("миграции применены");
-    Ok(())
 }
 
 async fn run_loader() -> anyhow::Result<()> {

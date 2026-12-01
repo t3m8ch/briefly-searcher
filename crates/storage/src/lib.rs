@@ -9,10 +9,10 @@ pub use normalization::{NormalizationPublication, NormalizerLock, NormalizerStat
 pub use search::{ArticleForReading, ArticlePartLink, SearchArticle};
 
 use chrono::{DateTime, Utc};
-use sqlx::migrate::{MigrateError, Migrator};
+use sqlx::migrate::Migrator;
 use sqlx::{Connection, PgConnection, PgPool, Postgres, Transaction};
 
-/// Миграции, вшитые в бинарник. Открыты для тестов других crates:
+/// Исторические SQLx-миграции для тестов. В деплое схема управляется Laravel.
 /// `#[sqlx::test(migrator = "briefly_searcher_storage::MIGRATOR")]`.
 pub static MIGRATOR: Migrator = sqlx::migrate!();
 
@@ -21,8 +21,6 @@ pub static MIGRATOR: Migrator = sqlx::migrate!();
 pub enum Error {
     #[error("не удалось подключиться к PostgreSQL: {0}")]
     Connect(#[source] sqlx::Error),
-    #[error("не удалось применить миграции: {0}")]
-    Migrate(#[from] MigrateError),
     #[error("ошибка запроса к PostgreSQL: {0}")]
     Query(#[from] sqlx::Error),
     #[error("номер части не помещается в INT: {0}")]
@@ -153,15 +151,6 @@ impl Storage {
     /// Оборачивает готовый пул, например пул тестовой БД `#[sqlx::test]`.
     pub fn from_pool(pool: PgPool) -> Self {
         Self { pool }
-    }
-
-    /// Применяет все ещё не применённые миграции.
-    ///
-    /// Вызывается только разовой командой `migrate`; долгоживущие процессы
-    /// схему не меняют.
-    pub async fn migrate(&self) -> Result<(), Error> {
-        MIGRATOR.run(&self.pool).await?;
-        Ok(())
     }
 
     /// Берёт блокировку единственного экземпляра загрузчика на отдельном
