@@ -499,6 +499,7 @@ dependencies = [
  "envconfig",
  "http-body-util",
  "laravel-rust",
+ "reqwest",
  "serde",
  "serde_json",
  "sqlx",

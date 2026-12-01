@@ -1,18 +1,21 @@
 //! Поиск и чтение статей в Laravel-вебе.
 
 use std::collections::HashMap;
+use std::sync::{Arc, RwLock};
 use std::time::Instant;
 
 use askama::Template;
 use axum::extract::{Path, Query};
 use axum::response::Html;
 use briefly_searcher_search::{Article as IndexArticle, ArticleIndex};
+use briefly_searcher_storage::{SearchArticle, Storage};
 use chrono::{DateTime, Utc};
 use laravel::config::{Config, Env, Section};
 use laravel::container::{Container, Inject, Registrar};
-use laravel::foundation::ServiceProvider;
+use laravel::db::{default_connection_for, sqlx::Postgres};
+use laravel::foundation::{Host, ServiceProvider};
 use laravel::model::model;
-use laravel::time::Timestamp;
+use laravel::time::{Timestamp, ToSpan};
 use serde::Deserialize;
 
 /// Регистрирует маршруты и индекс; индекс прогревается только для веб-процесса.
@@ -38,7 +41,13 @@ impl ServiceProvider for SearchWeb {
     }
 
     fn register(&self, app: &mut Registrar) {
-        app.singleton(|_| build_index());
+        app.singleton(|_| SearchIndex::warm());
+        if self.serving {
+            app.ticks()
+                .every(5.seconds(), refresh_index)
+                .name("search:refresh")
+                .when(Host::is_server);
+        }
         app.routing().routes(|router| {
             router.get("/search", search);
             router.get("/articles/{id}", article);
@@ -47,7 +56,7 @@ impl ServiceProvider for SearchWeb {
 
     async fn boot(&self, app: &Container) -> laravel::Result<()> {
         if self.serving {
-            app.resolve::<ArticleIndex>().await?;
+            app.resolve::<SearchIndex>().await?;
         }
         Ok(())
     }
@@ -70,16 +79,72 @@ struct Post {
     part_no: Option<i32>,
 }
 
-async fn build_index() -> laravel::Result<ArticleIndex> {
+struct SearchIndex {
+    storage: Storage,
+    current: RwLock<IndexSnapshot>,
+}
+
+struct IndexSnapshot {
+    publication_id: Option<i64>,
+    index: Arc<ArticleIndex>,
+}
+
+impl SearchIndex {
+    async fn warm() -> laravel::Result<Self> {
+        let pool = default_connection_for::<Postgres>()?.native_pool().await?;
+        let storage = Storage::from_pool(pool);
+        loop {
+            let id = publication_id(&storage).await?;
+            if let Some(snapshot) = IndexSnapshot::build(&storage, id).await? {
+                return Ok(Self {
+                    storage,
+                    current: RwLock::new(snapshot),
+                });
+            }
+        }
+    }
+}
+
+impl IndexSnapshot {
+    async fn build(storage: &Storage, id: Option<i64>) -> laravel::Result<Option<Self>> {
+        let articles = storage.load_articles_for_index().await?;
+        // TRUNCATE и новая публикация коммитятся вместе. Если SELECT увидел
+        // другой пересчёт, не помечаем его строки ID предыдущей публикации.
+        if publication_id(storage).await? != id {
+            return Ok(None);
+        }
+        Ok(Some(Self {
+            publication_id: id,
+            index: Arc::new(build_index(articles).await?),
+        }))
+    }
+}
+
+async fn publication_id(storage: &Storage) -> laravel::Result<Option<i64>> {
+    Ok(storage.normalization_publication().await?.map(|p| p.id))
+}
+
+async fn refresh_index(search: Inject<SearchIndex>) -> laravel::Result<()> {
+    let id = publication_id(&search.storage).await?;
+    if search.current.read().unwrap().publication_id != id
+        && let Some(snapshot) = IndexSnapshot::build(&search.storage, id).await?
+    {
+        // Запросы держат собственные Arc. Старый индекс освобождается вне замка.
+        let old = std::mem::replace(&mut *search.current.write().unwrap(), snapshot);
+        drop(old);
+    }
+    Ok(())
+}
+
+async fn build_index(articles: Vec<SearchArticle>) -> laravel::Result<ArticleIndex> {
     let started = Instant::now();
-    let articles = Article::query().order_by(Article::id).get().await?;
     let count = articles.len();
     let index = tokio::task::spawn_blocking(move || {
         ArticleIndex::build(articles.iter().map(|article| IndexArticle {
             id: article.id,
             title: article.title.as_deref(),
             search_text: &article.search_text,
-            published_at: as_utc(article.published_at),
+            published_at: article.published_at,
         }))
     })
     .await??;
@@ -122,7 +187,7 @@ struct PartLink {
 
 async fn search(
     Query(params): Query<SearchQuery>,
-    index: Inject<ArticleIndex>,
+    search: Inject<SearchIndex>,
     config: Section<SearchConfig>,
 ) -> laravel::Result<Html<String>> {
     let query = params.q.as_deref().unwrap_or_default().trim();
@@ -130,6 +195,7 @@ async fn search(
         Vec::new()
     } else {
         let owned_query = query.to_owned();
+        let index = Arc::clone(&search.current.read().unwrap().index);
         tokio::task::spawn_blocking(move || index.find(&owned_query)).await??
     };
     let mut links = HashMap::<_, Vec<_>>::new();
