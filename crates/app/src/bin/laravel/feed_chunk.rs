@@ -1,14 +1,19 @@
 use std::time::Duration;
 
-use briefly_searcher_storage::{RawMessage, Storage};
-use briefly_searcher_telegram::{HistorySource, MAX_PAGE_SIZE, WebFeed, WebFeedSettings};
-use chrono::Utc;
+use briefly_searcher_storage::{FeedScheduleState, RawMessage, Storage};
+use briefly_searcher_telegram::{
+    HistoryError, HistorySource, MAX_PAGE_SIZE, WebFeed, WebFeedSettings,
+};
+use chrono::{TimeDelta, Utc};
 use laravel::config::Section;
 use laravel::queue::{Queueable, job};
+use laravel::schedule::Schedule;
 
-/// Пробный срез: каждый запуск читает не больше двух страниц от вершины ленты.
-/// Продолжение прохода по сохранённому курсору и публикация границы — #35.
+/// Каждый запуск читает не больше двух страниц текущего прохода.
 const PAGES_PER_JOB: usize = 2;
+/// Два запроса могут занять до 60 с при таймауте задачи 75 с.
+/// Более длинную паузу ждёт scheduler, а не воркер.
+const MAX_IN_JOB_DELAY: Duration = Duration::from_secs(5);
 
 #[derive(Clone, Section)]
 struct FeedConfig {
@@ -18,10 +23,43 @@ struct FeedConfig {
     channel: String,
     #[env("TELEGRAM_FEED_BASE_URL", default = "https://t.me")]
     base_url: String,
+    #[env("POLL_INTERVAL_SECS", default = 600)]
+    poll_interval_secs: u32,
     #[env("REQUEST_DELAY_SECS", default = 2)]
-    request_delay_secs: u64,
+    request_delay_secs: u32,
     #[env("FLOOD_WAIT_SECS", default = 60)]
     flood_wait_secs: u32,
+}
+
+pub fn schedule(schedule: &mut Schedule) {
+    schedule
+        .job(FetchFeedChunk)
+        .on_connection("database")
+        .every_minute()
+        .when(feed_is_due);
+}
+
+async fn feed_is_due(config: Section<FeedConfig>) -> laravel::Result<bool> {
+    let storage = Storage::connect(&config.database_url).await?;
+    Ok(due_pass(&storage, &config).await?.is_some())
+}
+
+async fn due_pass(
+    storage: &Storage,
+    config: &FeedConfig,
+) -> laravel::Result<Option<FeedScheduleState>> {
+    let state = storage.feed_schedule_state().await?;
+    let now = Utc::now();
+    let request_due = state
+        .last_request_at
+        .map(|last| last + TimeDelta::seconds(config.request_delay_secs.into()));
+    // Без незавершённого прохода последний успешный запрос завершил проход.
+    let poll_due = state
+        .last_successful_request_at
+        .filter(|_| state.resume_before.is_none())
+        .map(|last| last + TimeDelta::seconds(config.poll_interval_secs.into()));
+    let due = state.flood_wait_until.max(request_due).max(poll_due);
+    Ok(due.is_none_or(|until| until <= now).then_some(state))
 }
 
 #[derive(Queueable)]
@@ -43,13 +81,9 @@ impl FetchFeedChunk {
 }
 
 async fn fetch_chunk(storage: &Storage, config: &FeedConfig) -> laravel::Result<()> {
-    if storage
-        .flood_wait_until()
-        .await?
-        .is_some_and(|until| until > Utc::now())
-    {
+    let Some(state) = due_pass(storage, config).await? else {
         return Ok(());
-    }
+    };
 
     let source = WebFeed::new(WebFeedSettings {
         base_url: config.base_url.clone(),
@@ -57,16 +91,29 @@ async fn fetch_chunk(storage: &Storage, config: &FeedConfig) -> laravel::Result<
         flood_wait_secs: config.flood_wait_secs,
     })
     .map_err(anyhow::Error::from_boxed)?;
-    let mut before = None;
+    let mut before = state.resume_before;
 
+    let delay = Duration::from_secs(config.request_delay_secs.into());
     for index in 0..PAGES_PER_JOB {
         if index > 0 {
-            tokio::time::sleep(Duration::from_secs(config.request_delay_secs)).await;
+            if delay > MAX_IN_JOB_DELAY {
+                break;
+            }
+            tokio::time::sleep(delay).await;
         }
-        let page = source.fetch_page(before, MAX_PAGE_SIZE).await?;
-        let Some(oldest) = page.iter().map(|block| block.id).min() else {
-            break;
-        };
+        // До запроса — чтобы после аварийного завершения осталась отметка,
+        // после ответа — чтобы отсчитывать паузу от конца запроса.
+        storage.record_feed_request(Utc::now()).await?;
+        let result = source.fetch_page(before, MAX_PAGE_SIZE).await;
+        let fetched_at = Utc::now();
+        if let Err(HistoryError::FloodWait(seconds)) = result {
+            let until = fetched_at + TimeDelta::seconds(seconds.into());
+            storage.set_flood_wait_until(until).await?;
+            storage.record_feed_request(fetched_at).await?;
+            return Ok(());
+        }
+        storage.record_feed_request(fetched_at).await?;
+        let page = result?;
         let blocks: Vec<_> = page
             .iter()
             .map(|block| RawMessage {
@@ -75,8 +122,16 @@ async fn fetch_chunk(storage: &Storage, config: &FeedConfig) -> laravel::Result<
                 payload_schema: &block.payload_schema,
             })
             .collect();
-        storage.save_page(&blocks, Utc::now()).await?;
-        before = Some(oldest);
+        match page.iter().map(|block| block.id).min() {
+            Some(oldest) if state.newest_fetched_id.is_none_or(|newest| oldest > newest) => {
+                storage.save_page(&blocks, fetched_at).await?;
+                before = Some(oldest);
+            }
+            _ => {
+                storage.finish_pass(&blocks, fetched_at).await?;
+                break;
+            }
+        }
     }
     Ok(())
 }

@@ -18,12 +18,7 @@ fn main() -> ExitCode {
             providers.add(SearchWeb::new(serving_http()));
         })
         .with_migrations(laravel::db::migrations!("database/migrations"))
-        .with_schedule(|schedule, _| {
-            schedule
-                .job(feed_chunk::FetchFeedChunk)
-                .on_connection("database")
-                .every_minute();
-        })
+        .with_schedule(|schedule, _| feed_chunk::schedule(schedule))
         .with_schedule(normalize_articles::schedule)
         .run()
 }

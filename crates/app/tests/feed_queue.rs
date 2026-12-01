@@ -3,10 +3,12 @@
 #[path = "../../telegram/tests/support/mod.rs"]
 mod support;
 
-use std::process::Stdio;
+use std::process::{Output, Stdio};
 use std::time::Duration;
 
-use axum::{Router, routing::get};
+use axum::{Router, http::StatusCode, routing::get};
+use briefly_searcher::clock::SystemClock;
+use briefly_searcher::loader::{Loader, Settings};
 use briefly_searcher_storage::Storage;
 use chrono::{TimeDelta, Utc};
 use sqlx::{ConnectOptions, PgPool};
@@ -18,6 +20,8 @@ const TICK: &[&str] = &["schedule:run"];
 struct Laravel {
     database_url: String,
     base_url: String,
+    poll_interval_secs: u32,
+    request_delay_secs: u32,
 }
 
 impl Laravel {
@@ -26,6 +30,8 @@ impl Laravel {
         Self {
             database_url: pool.connect_options().to_url_lossy().to_string(),
             base_url,
+            poll_interval_secs: 0,
+            request_delay_secs: 0,
         }
     }
 
@@ -33,8 +39,8 @@ impl Laravel {
         self.run(&["migrate", "--force"]).await;
     }
 
-    async fn run(&self, args: &[&str]) {
-        let output = tokio::time::timeout(
+    async fn command(&self, args: &[&str]) -> Output {
+        tokio::time::timeout(
             Duration::from_secs(15),
             Command::new(env!("CARGO_BIN_EXE_briefly-searcher-laravel"))
                 .args(args)
@@ -48,14 +54,19 @@ impl Laravel {
                 .env("DATABASE_URL", &self.database_url)
                 .env("TELEGRAM_CHANNEL", support::CHANNEL)
                 .env("TELEGRAM_FEED_BASE_URL", &self.base_url)
-                .env("REQUEST_DELAY_SECS", "0")
+                .env("POLL_INTERVAL_SECS", self.poll_interval_secs.to_string())
+                .env("REQUEST_DELAY_SECS", self.request_delay_secs.to_string())
                 .stdin(Stdio::null())
                 .kill_on_drop(true)
                 .output(),
         )
         .await
         .unwrap_or_else(|_| panic!("Laravel {args:?} не завершился вовремя"))
-        .unwrap();
+        .unwrap()
+    }
+
+    async fn run(&self, args: &[&str]) {
+        let output = self.command(args).await;
         assert!(
             output.status.success(),
             "Laravel {args:?} завершился с {}:\n{}\n{}",
@@ -63,6 +74,15 @@ impl Laravel {
             String::from_utf8_lossy(&output.stdout),
             String::from_utf8_lossy(&output.stderr),
         );
+    }
+
+    async fn tick(&self, pool: &PgPool) {
+        self.run(TICK).await;
+        // Нормализация проверяется отдельно, здесь работаем только с загрузкой.
+        sqlx::query("DELETE FROM jobs WHERE payload::jsonb->>'job' = 'NormalizeArticles'")
+            .execute(pool)
+            .await
+            .unwrap();
     }
 
     async fn work(&self) {
@@ -85,7 +105,7 @@ async fn count(pool: &PgPool, query: &'static str) -> i64 {
 }
 
 #[sqlx::test(migrator = "briefly_searcher_storage::MIGRATOR")]
-async fn scheduler_queues_a_job_that_a_separate_worker_uses_to_save_a_bounded_chunk(pool: PgPool) {
+async fn scheduler_resumes_a_bounded_chunk_after_a_lost_job_and_worker_restart(pool: PgPool) {
     let server = FeedServer::start([
         (None, Reply::page(fixtures::BEFORE_30)),
         (Some(10), Reply::page(fixtures::BEFORE_10)),
@@ -94,7 +114,7 @@ async fn scheduler_queues_a_job_that_a_separate_worker_uses_to_save_a_bounded_ch
     .await;
     let laravel = Laravel::new(&pool, server.base_url());
     laravel.migrate().await;
-    laravel.run(TICK).await;
+    laravel.tick(&pool).await;
 
     assert_eq!(count(&pool, "SELECT count(*) FROM jobs").await, 1);
     assert_eq!(count(&pool, "SELECT count(*) FROM raw_posts").await, 0);
@@ -112,6 +132,28 @@ async fn scheduler_queues_a_job_that_a_separate_worker_uses_to_save_a_bounded_ch
         ids,
         [1, 8, 9].into_iter().chain(10..=29).collect::<Vec<_>>()
     );
+    let storage = Storage::from_pool(pool.clone());
+    let state = storage.pass_state().await.unwrap();
+    assert_eq!(state.resume_before, Some(1));
+    assert_eq!(state.newest_fetched_id, None);
+
+    laravel.tick(&pool).await;
+    assert_eq!(count(&pool, "SELECT count(*) FROM jobs").await, 1);
+    sqlx::query("DELETE FROM jobs")
+        .execute(&pool)
+        .await
+        .unwrap();
+    laravel.tick(&pool).await;
+    laravel.work().await;
+
+    laravel.assert_queue_drained(&pool).await;
+    assert_eq!(
+        server.queries(),
+        [None, Some("before=10".into()), Some("before=1".into())]
+    );
+    let state = storage.pass_state().await.unwrap();
+    assert_eq!(state.resume_before, None);
+    assert_eq!(state.newest_fetched_id, Some(29));
 }
 
 #[sqlx::test(migrator = "briefly_searcher_storage::MIGRATOR")]
@@ -123,7 +165,7 @@ async fn repeated_job_keeps_the_first_saved_payload(pool: PgPool) {
     .await;
     let laravel = Laravel::new(&pool, first.base_url());
     laravel.migrate().await;
-    laravel.run(TICK).await;
+    laravel.tick(&pool).await;
     laravel.work().await;
     laravel.assert_queue_drained(&pool).await;
 
@@ -146,11 +188,11 @@ async fn repeated_job_keeps_the_first_saved_payload(pool: PgPool) {
     ])
     .await;
     let laravel = Laravel::new(&pool, edited.base_url());
-    laravel.run(TICK).await;
+    laravel.tick(&pool).await;
     laravel.work().await;
 
     laravel.assert_queue_drained(&pool).await;
-    assert_eq!(edited.queries(), [None, Some("before=1".to_owned())]);
+    assert_eq!(edited.queries(), [None]);
     assert_eq!(payload().await, original);
 }
 
@@ -176,7 +218,7 @@ async fn second_worker_does_not_fetch_while_first_job_holds_loader_lock(pool: Pg
     );
     let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
     first.migrate().await;
-    first.run(TICK).await;
+    first.tick(&pool).await;
     let worker = tokio::spawn(async move {
         first.run(&["queue:work", "database", "--max-jobs=1"]).await;
     });
@@ -187,7 +229,7 @@ async fn second_worker_does_not_fetch_while_first_job_holds_loader_lock(pool: Pg
 
     let second_feed = FeedServer::start([(None, Reply::page(fixtures::BEFORE_1))]).await;
     let second = Laravel::new(&pool, second_feed.base_url());
-    second.run(TICK).await;
+    second.tick(&pool).await;
     second.work().await;
     assert_eq!(count(&pool, "SELECT count(*) FROM jobs").await, 1);
     assert!(second_feed.queries().is_empty());
@@ -204,7 +246,7 @@ async fn worker_does_not_fetch_before_saved_flood_wait_deadline(pool: PgPool) {
     let server = FeedServer::start([(None, Reply::page(fixtures::BEFORE_1))]).await;
     let laravel = Laravel::new(&pool, server.base_url());
     laravel.migrate().await;
-    laravel.run(TICK).await;
+    laravel.tick(&pool).await;
     assert_eq!(count(&pool, "SELECT count(*) FROM jobs").await, 1);
     Storage::from_pool(pool.clone())
         .set_flood_wait_until(Utc::now() + TimeDelta::hours(1))
@@ -215,4 +257,204 @@ async fn worker_does_not_fetch_before_saved_flood_wait_deadline(pool: PgPool) {
 
     laravel.assert_queue_drained(&pool).await;
     assert!(server.queries().is_empty());
+}
+
+#[sqlx::test(migrator = "briefly_searcher_storage::MIGRATOR")]
+async fn rate_limit_exits_successfully_and_blocks_scheduler_and_already_queued_job(pool: PgPool) {
+    let limited = FeedServer::start([
+        (None, Reply::page(fixtures::BEFORE_5)),
+        (Some(1), Reply::status(StatusCode::TOO_MANY_REQUESTS)),
+    ])
+    .await;
+    let laravel = Laravel::new(&pool, limited.base_url());
+    laravel.migrate().await;
+    // Вторая задача уже в очереди на момент ответа 429.
+    laravel.tick(&pool).await;
+    laravel.tick(&pool).await;
+    laravel
+        .run(&["queue:work", "database", "--max-jobs=1"])
+        .await;
+    let storage = Storage::from_pool(pool.clone());
+    let until = storage.flood_wait_until().await.unwrap().unwrap();
+    assert!(until > Utc::now() + TimeDelta::seconds(30));
+    assert_eq!(storage.pass_state().await.unwrap().resume_before, Some(1));
+
+    let next = FeedServer::start([(Some(1), Reply::page(fixtures::BEFORE_1))]).await;
+    let laravel = Laravel::new(&pool, next.base_url());
+    laravel.work().await;
+    laravel.tick(&pool).await;
+    laravel.assert_queue_drained(&pool).await;
+    assert!(next.queries().is_empty());
+
+    storage
+        .set_flood_wait_until(Utc::now() - TimeDelta::seconds(1))
+        .await
+        .unwrap();
+    laravel.tick(&pool).await;
+    laravel.work().await;
+    laravel.assert_queue_drained(&pool).await;
+    assert_eq!(next.queries(), [Some("before=1".into())]);
+    assert_eq!(
+        storage.pass_state().await.unwrap().newest_fetched_id,
+        Some(1)
+    );
+}
+
+#[sqlx::test(migrator = "briefly_searcher_storage::MIGRATOR")]
+async fn completed_pass_blocks_scheduler_and_stale_job_until_next_poll(pool: PgPool) {
+    let server = FeedServer::start([(None, Reply::page(fixtures::BEFORE_1))]).await;
+    let mut laravel = Laravel::new(&pool, server.base_url());
+    laravel.poll_interval_secs = 600;
+    laravel.migrate().await;
+    laravel.tick(&pool).await;
+    laravel.tick(&pool).await;
+    laravel.work().await;
+    laravel.tick(&pool).await;
+    laravel.assert_queue_drained(&pool).await;
+    assert_eq!(server.queries(), [None]);
+
+    // Пустой проход тоже опрашивается снова, когда истёк интервал.
+    Storage::from_pool(pool.clone())
+        .finish_pass(&[], Utc::now() - TimeDelta::minutes(11))
+        .await
+        .unwrap();
+    laravel.tick(&pool).await;
+    laravel.work().await;
+    laravel.assert_queue_drained(&pool).await;
+    assert_eq!(server.queries(), [None, None]);
+}
+
+#[sqlx::test(migrator = "briefly_searcher_storage::MIGRATOR")]
+async fn restarted_worker_respects_request_delay_across_chunks(pool: PgPool) {
+    let server = FeedServer::start([
+        (None, Reply::page(fixtures::BEFORE_30)),
+        (Some(10), Reply::page(fixtures::BEFORE_10)),
+        (Some(1), Reply::page(fixtures::BEFORE_1)),
+    ])
+    .await;
+    let mut laravel = Laravel::new(&pool, server.base_url());
+    laravel.migrate().await;
+    laravel.tick(&pool).await;
+    laravel.tick(&pool).await;
+    laravel
+        .run(&["queue:work", "database", "--max-jobs=1"])
+        .await;
+
+    laravel.request_delay_secs = 600;
+    laravel.work().await;
+    laravel.tick(&pool).await;
+    laravel.assert_queue_drained(&pool).await;
+    assert_eq!(server.queries(), [None, Some("before=10".into())]);
+    assert_eq!(
+        Storage::from_pool(pool)
+            .pass_state()
+            .await
+            .unwrap()
+            .resume_before,
+        Some(1)
+    );
+}
+
+#[sqlx::test(migrations = false)]
+async fn legacy_pass_resumes_and_retries_the_last_page_after_boundary_rollback(pool: PgPool) {
+    let old_migrator = sqlx::migrate::Migrator {
+        migrations: briefly_searcher_storage::MIGRATOR
+            .iter()
+            .filter(|m| m.version <= 20261114000000)
+            .cloned()
+            .collect::<Vec<_>>()
+            .into(),
+        ..sqlx::migrate::Migrator::DEFAULT
+    };
+    old_migrator.run(&pool).await.unwrap();
+    let storage = Storage::from_pool(pool.clone());
+    let settings = Settings {
+        page_size: 100,
+        request_delay: TimeDelta::zero(),
+        poll_interval: TimeDelta::zero(),
+        retry_delay: TimeDelta::zero(),
+    };
+    let first = FeedServer::start([
+        (None, Reply::page(fixtures::BEFORE_5)),
+        (Some(1), Reply::page(fixtures::BEFORE_1)),
+    ])
+    .await;
+    Loader::new(storage.clone(), first.source(), SystemClock, settings)
+        .run_pass()
+        .await
+        .unwrap();
+
+    let interrupted = FeedServer::start([(None, Reply::page(fixtures::BEFORE_30))]).await;
+    assert!(
+        Loader::new(storage.clone(), interrupted.source(), SystemClock, settings)
+            .run_pass()
+            .await
+            .is_err()
+    );
+    let legacy_state = storage.pass_state().await.unwrap();
+    assert_eq!(legacy_state.newest_fetched_id, Some(1));
+    assert_eq!(legacy_state.resume_before, Some(10));
+
+    let server = FeedServer::start([(Some(10), Reply::page(fixtures::BEFORE_10))]).await;
+    let laravel = Laravel::new(&pool, server.base_url());
+    laravel.migrate().await;
+    // Сбой на UPDATE границы, после INSERT блоков последней страницы.
+    sqlx::query("ALTER TABLE ingestion_state ADD CONSTRAINT reject_boundary CHECK (newest_fetched_id <> 29)")
+        .execute(&pool).await.unwrap();
+    laravel.tick(&pool).await;
+    laravel.work().await;
+    assert_eq!(count(&pool, "SELECT count(*) FROM failed_jobs").await, 1);
+    assert_eq!(storage.pass_state().await.unwrap(), legacy_state);
+    assert_eq!(
+        count(
+            &pool,
+            "SELECT count(*) FROM raw_posts WHERE message_id IN (8, 9)"
+        )
+        .await,
+        0
+    );
+
+    sqlx::query("ALTER TABLE ingestion_state DROP CONSTRAINT reject_boundary")
+        .execute(&pool)
+        .await
+        .unwrap();
+    laravel.tick(&pool).await;
+    laravel.work().await;
+    assert_eq!(
+        server.queries(),
+        [Some("before=10".into()), Some("before=10".into())]
+    );
+    assert_eq!(count(&pool, "SELECT count(*) FROM failed_jobs").await, 1);
+    assert_eq!(
+        count(
+            &pool,
+            "SELECT count(*) FROM raw_posts WHERE message_id IN (8, 9)"
+        )
+        .await,
+        2
+    );
+    let state = storage.pass_state().await.unwrap();
+    assert_eq!(state.newest_fetched_id, Some(29));
+    assert_eq!(state.resume_before, None);
+}
+
+#[sqlx::test(migrator = "briefly_searcher_storage::MIGRATOR")]
+async fn next_scheduler_tick_recovers_from_dispatch_failure(pool: PgPool) {
+    let server = FeedServer::start([(None, Reply::page(fixtures::BEFORE_1))]).await;
+    let laravel = Laravel::new(&pool, server.base_url());
+    laravel.migrate().await;
+    sqlx::query("ALTER TABLE jobs ADD CONSTRAINT reject_feed_job CHECK (payload::jsonb->>'job' <> 'FetchFeedChunk')")
+        .execute(&pool).await.unwrap();
+    let _ = laravel.command(TICK).await;
+    assert_eq!(count(&pool, "SELECT count(*) FROM jobs").await, 0);
+    assert!(server.queries().is_empty());
+
+    sqlx::query("ALTER TABLE jobs DROP CONSTRAINT reject_feed_job")
+        .execute(&pool)
+        .await
+        .unwrap();
+    laravel.tick(&pool).await;
+    laravel.work().await;
+    laravel.assert_queue_drained(&pool).await;
+    assert_eq!(server.queries(), [None]);
 }
