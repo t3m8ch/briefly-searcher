@@ -1,0 +1,77 @@
+{
+  "source_revision": "b848615",
+  "source_snapshot_sha256": "8a7250fa65d20fbd72997277a1530a1d577855d0ba70dd7fcdc221bbb4b4bccc",
+  "normalized_up_to": 50044,
+  "article_cutoffs_exclusive": true,
+  "rubric_sha256": "a97242b432089354c8ddce3f2c360475062dba7d17fdbf7ce7a6951ff46b18ee",
+  "snapshots": {
+    "titan": {
+      "count": 4374,
+      "crossing_articles": 0,
+      "sha256": "7d8e106ef073157969d78fe69ee5d3894ba3449ec3b8623c77054de5a512d11b",
+      "archive_member": "snapshots/titan.jsonl"
+    },
+    "deepseek": {
+      "count": 24739,
+      "crossing_articles": 0,
+      "sha256": "ed34eae47cfeca51511a6f9bda6766514cf93653443267e494832b3a03f5a794",
+      "archive_member": "snapshots/deepseek.jsonl"
+    },
+    "chernobyl": {
+      "count": 38237,
+      "crossing_articles": 0,
+      "sha256": "8a7250fa65d20fbd72997277a1530a1d577855d0ba70dd7fcdc221bbb4b4bccc",
+      "archive_member": "snapshots/chernobyl.jsonl"
+    },
+    "shenzhen": {
+      "count": 38237,
+      "crossing_articles": 0,
+      "sha256": "8a7250fa65d20fbd72997277a1530a1d577855d0ba70dd7fcdc221bbb4b4bccc",
+      "archive_member": "snapshots/chernobyl.jsonl"
+    },
+    "bridge": {
+      "count": 5887,
+      "crossing_articles": 0,
+      "sha256": "7099193d154562ee22bf04f3a8d46c9009a87b9c35f74f34115cd4aedeeabb4d",
+      "archive_member": "snapshots/bridge.jsonl"
+    },
+    "sept11": {
+      "count": 38237,
+      "crossing_articles": 0,
+      "sha256": "8a7250fa65d20fbd72997277a1530a1d577855d0ba70dd7fcdc221bbb4b4bccc",
+      "archive_member": "snapshots/chernobyl.jsonl"
+    },
+    "estonia": {
+      "count": 38237,
+      "crossing_articles": 0,
+      "sha256": "8a7250fa65d20fbd72997277a1530a1d577855d0ba70dd7fcdc221bbb4b4bccc",
+      "archive_member": "snapshots/chernobyl.jsonl"
+    },
+    "blackout": {
+      "count": 27210,
+      "crossing_articles": 0,
+      "sha256": "20f2178568730a44fb4db63e38f45782135724c7eda5c6b4c213f74386228045",
+      "archive_member": "snapshots/blackout.jsonl"
+    },
+    "starship": {
+      "count": 27835,
+      "crossing_articles": 0,
+      "sha256": "61c369a5053cf63faf5a5d97e1cee0e09d3c727020bc03350b162828d2f939c6",
+      "archive_member": "snapshots/starship.jsonl"
+    },
+    "eurovision": {
+      "count": 31970,
+      "crossing_articles": 0,
+      "sha256": "97eedeb63608416f537f850b1b963f5bae75fd1abe95a41f2fab247378aa35d5",
+      "archive_member": "snapshots/eurovision.jsonl"
+    }
+  },
+  "reused_labels": 74,
+  "new_labels_needed": 136,
+  "archive": {
+    "location_hint": "~/Backups/briefly-searcher/eval/pilot-v1.tar.zst",
+    "sha256": "d38ca2024135ac074732fd9e7d651e69f0147628915ff3e341f8c15a14c296c0",
+    "size_bytes": 131134711,
+    "raw_annotation_files": 15
+  }
+}

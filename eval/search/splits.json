@@ -1,0 +1,31 @@
+{
+  "dev": [
+    "titan-2023",
+    "deepseek-market-2025",
+    "chernobyl-shelter-repair",
+    "shenzhen-summit-2026",
+    "crimean-bridge-damage",
+    "september-11-retrospectives",
+    "estonia-russia-border-2026",
+    "iberian-blackout-2025",
+    "starship-test-stand-2025",
+    "spain-eurovision-boycott-2026"
+  ],
+  "test_holdout": [
+    "germany-snap-election-2025",
+    "kakhovka-dam-2023",
+    "wagner-mutiny-2023",
+    "taiwan-election-2024",
+    "azal-crash-aktau-2024",
+    "durov-arrest-2024",
+    "tiktok-us-ban-2025",
+    "pope-francis-death-2025",
+    "cop28-fossil-fuels-2023",
+    "south-korea-martial-law-2024",
+    "sweden-nato-accession-2024",
+    "moldova-eu-referendum-2024",
+    "baltimore-bridge-2024",
+    "fukushima-water-release-2023",
+    "los-angeles-fires-2025"
+  ]
+}
