@@ -126,7 +126,7 @@
           "recall": 0.0
         },
         "analysis": {
-          "relevant": 30,
+          "relevant": 32,
           "found": 0,
           "ndcg": 0.07336392209936006,
           "recall": 0.0
@@ -144,13 +144,13 @@
           "recall": 0.2727272727272727
         },
         "analysis": {
-          "relevant": 30,
+          "relevant": 32,
           "found": 14,
           "ndcg": 0.6361227496448405,
-          "recall": 0.4666666666666667
+          "recall": 0.4375
         }
       },
-      "pairs": 44
+      "pairs": 53
     },
     {
       "query_id": "bridge",
@@ -188,7 +188,7 @@
           "recall": 0.5
         }
       },
-      "pairs": 19
+      "pairs": 21
     },
     {
       "query_id": "sept11",
@@ -196,15 +196,15 @@
       "query": {
         "hits": 1,
         "news": {
-          "relevant": 2,
+          "relevant": 3,
           "found": 0,
-          "ndcg": 0.16195671984435944,
+          "ndcg": 0.14982420171299154,
           "recall": 0.0
         },
         "analysis": {
-          "relevant": 3,
+          "relevant": 4,
           "found": 0,
-          "ndcg": 0.1303018335235818,
+          "ndcg": 0.1233781076433543,
           "recall": 0.0
         }
       },
@@ -214,19 +214,19 @@
       "short_query": {
         "hits": 6,
         "news": {
-          "relevant": 2,
-          "found": 1,
-          "ndcg": 0.394461148672002,
-          "recall": 0.5
-        },
-        "analysis": {
           "relevant": 3,
           "found": 1,
-          "ndcg": 0.5298757695218562,
+          "ndcg": 0.3649112353187158,
           "recall": 0.3333333333333333
+        },
+        "analysis": {
+          "relevant": 4,
+          "found": 1,
+          "ndcg": 0.5017202595068727,
+          "recall": 0.25
         }
       },
-      "pairs": 20
+      "pairs": 34
     },
     {
       "query_id": "estonia",
@@ -264,7 +264,7 @@
           "recall": 0.14285714285714285
         }
       },
-      "pairs": 33
+      "pairs": 44
     },
     {
       "query_id": "blackout",
@@ -386,13 +386,13 @@
       "non_empty": 2,
       "returned": 2,
       "news": {
-        "ndcg": 0.02405414508627059,
+        "ndcg": 0.0228408932731338,
         "ndcg_n": 10,
         "recall": 0.0,
         "recall_n": 10
       },
       "analysis": {
-        "ndcg": 0.020366575562294188,
+        "ndcg": 0.019674202974271436,
         "ndcg_n": 10,
         "recall": 0.0,
         "recall_n": 9
@@ -402,24 +402,25 @@
       "non_empty": 6,
       "returned": 40,
       "news": {
-        "ndcg": 0.26946563629271003,
+        "ndcg": 0.2665106449573814,
         "ndcg_n": 10,
-        "recall": 0.16883116883116883,
+        "recall": 0.15216450216450217,
         "recall_n": 10
       },
       "analysis": {
-        "ndcg": 0.3159080194575114,
+        "ndcg": 0.3130924684560131,
         "ndcg_n": 10,
-        "recall": 0.27142857142857146,
+        "recall": 0.2589285714285714,
         "recall_n": 9
       }
     }
   },
   "totals": {
-    "pairs": 210,
-    "new": 136,
+    "pairs": 246,
+    "new": 172,
     "reused": 74,
-    "reviewed": 10,
-    "audited": 28
+    "reviewed": 11,
+    "audited": 36,
+    "snowball_added": 36
   }
 }

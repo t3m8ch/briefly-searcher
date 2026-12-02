@@ -1,0 +1,424 @@
+{
+  "analyzer": "SimpleTokenizer + LowerCaser + Stemmer(Russian)",
+  "baseline_summary": "summary.json",
+  "totals": {
+    "pairs": 246,
+    "snowball_added": 36
+  },
+  "topics": [
+    {
+      "query_id": "titan",
+      "event_id": "titan-2023",
+      "intent": "Исчезновение и гибель аппарата OceanGate в июне 2023 года: что случилось с аппаратом и экипажем, что выяснили и почему. Титаник сам по себе не предмет запроса.",
+      "cutoff_at": "2023-06-24T00:00:00Z",
+      "news_context": "Поиски и первые сообщения об исходе в июне 2023 года.",
+      "query": {
+        "hits": 0,
+        "news": {
+          "relevant": 2,
+          "found": 0,
+          "ndcg": 0.0,
+          "recall": 0.0
+        },
+        "analysis": {
+          "relevant": 2,
+          "found": 0,
+          "ndcg": 0.0,
+          "recall": 0.0
+        }
+      },
+      "short_query": {
+        "hits": 3,
+        "news": {
+          "relevant": 2,
+          "found": 0,
+          "ndcg": 0.38192888186971047,
+          "recall": 0.0
+        },
+        "analysis": {
+          "relevant": 2,
+          "found": 1,
+          "ndcg": 0.6837003453466949,
+          "recall": 0.5
+        }
+      },
+      "pairs": 8
+    },
+    {
+      "query_id": "deepseek",
+      "event_id": "deepseek-market-2025",
+      "intent": "Рыночная реакция на прорыв DeepSeek в конце января 2025 года: какие акции упали и почему. Просто статьи о чат-боте без связи с рынком не отвечают на запрос.",
+      "cutoff_at": "2025-02-07T00:00:00Z",
+      "news_context": "Волна рыночной реакции после падения акций 27 января и её продолжение.",
+      "query": {
+        "hits": 0,
+        "news": {
+          "relevant": 1,
+          "found": 0,
+          "ndcg": 0.0,
+          "recall": 0.0
+        },
+        "analysis": {
+          "relevant": 1,
+          "found": 0,
+          "ndcg": 0.0,
+          "recall": 0.0
+        }
+      },
+      "short_query": {
+        "hits": 1,
+        "news": {
+          "relevant": 1,
+          "found": 1,
+          "ndcg": 0.7262287617954056,
+          "recall": 1.0
+        },
+        "analysis": {
+          "relevant": 1,
+          "found": 1,
+          "ndcg": 0.7262287617954056,
+          "recall": 1.0
+        }
+      },
+      "pairs": 10
+    },
+    {
+      "query_id": "chernobyl",
+      "event_id": "chernobyl-shelter-repair",
+      "intent": "Состояние защитного сооружения на Чернобыльской АЭС, его повреждение, ремонт и финансирование. История аварии 1986 года уместна, если помогает объяснить нынешнее состояние сооружения.",
+      "cutoff_at": "2026-12-03T00:00:00Z",
+      "news_context": "Последние доступные сведения о состоянии и ремонте, включая новости ноября 2026 года.",
+      "query": {
+        "hits": 0,
+        "news": {
+          "relevant": 6,
+          "found": 0,
+          "ndcg": 0.0,
+          "recall": 0.0
+        },
+        "analysis": {
+          "relevant": 6,
+          "found": 0,
+          "ndcg": 0.0,
+          "recall": 0.0
+        }
+      },
+      "short_query": {
+        "hits": 5,
+        "news": {
+          "relevant": 6,
+          "found": 4,
+          "ndcg": 0.6610951699191158,
+          "recall": 0.6666666666666666
+        },
+        "analysis": {
+          "relevant": 6,
+          "found": 3,
+          "ndcg": 0.6029809976292975,
+          "recall": 0.5
+        }
+      },
+      "pairs": 56
+    },
+    {
+      "query_id": "shenzhen",
+      "event_id": "shenzhen-summit-2026",
+      "intent": "Трёхсторонняя встреча в Шэньчжэне в ноябре 2026 года: что произошло и что она значит. Другие встречи и общие отношения лидеров сами по себе не ответ.",
+      "cutoff_at": "2026-12-03T00:00:00Z",
+      "news_context": "Итоги ноябрьской встречи и последующие уточнения к началу декабря.",
+      "query": {
+        "hits": 6,
+        "news": {
+          "relevant": 22,
+          "found": 1,
+          "ndcg": 0.2989886782705867,
+          "recall": 0.045454545454545456
+        },
+        "analysis": {
+          "relevant": 32,
+          "found": 4,
+          "ndcg": 0.4491482863059513,
+          "recall": 0.125
+        }
+      },
+      "short_query": {
+        "hits": 20,
+        "news": {
+          "relevant": 22,
+          "found": 4,
+          "ndcg": 0.3736306723356858,
+          "recall": 0.18181818181818182
+        },
+        "analysis": {
+          "relevant": 32,
+          "found": 10,
+          "ndcg": 0.44855064232051695,
+          "recall": 0.3125
+        }
+      },
+      "pairs": 53
+    },
+    {
+      "query_id": "bridge",
+      "event_id": "crimean-bridge-damage",
+      "intent": "Эпизод 17 июля 2023 года: повреждение Крымского (Керченского) моста, последствия для движения и значение. Не первый взрыв 2022 года и не другие мосты.",
+      "cutoff_at": "2023-07-22T00:00:00Z",
+      "news_context": "События 17 июля и первые несколько дней после него.",
+      "query": {
+        "hits": 0,
+        "news": {
+          "relevant": 11,
+          "found": 0,
+          "ndcg": 0.0,
+          "recall": 0.0
+        },
+        "analysis": {
+          "relevant": 6,
+          "found": 0,
+          "ndcg": 0.0,
+          "recall": 0.0
+        }
+      },
+      "short_query": {
+        "hits": 12,
+        "news": {
+          "relevant": 11,
+          "found": 6,
+          "ndcg": 0.8260542869071174,
+          "recall": 0.5454545454545454
+        },
+        "analysis": {
+          "relevant": 6,
+          "found": 4,
+          "ndcg": 0.7741592884249445,
+          "recall": 0.6666666666666666
+        }
+      },
+      "pairs": 21
+    },
+    {
+      "query_id": "sept11",
+      "event_id": "september-11-retrospectives",
+      "intent": "Теракты 11 сентября 2001 года и их последствия: как они изменили США и мир. Простое упоминание даты или сравнение с другим терактом не отвечает на вопрос.",
+      "cutoff_at": "2026-12-03T00:00:00Z",
+      "news_context": "Современные публикации, которые сообщают новое о старом событии или его последствиях, в том числе вокруг 25-летия. Сводка 2001 года не нужна.",
+      "query": {
+        "hits": 7,
+        "news": {
+          "relevant": 3,
+          "found": 1,
+          "ndcg": 0.6369246804820288,
+          "recall": 0.3333333333333333
+        },
+        "analysis": {
+          "relevant": 4,
+          "found": 1,
+          "ndcg": 0.6478765591001909,
+          "recall": 0.25
+        }
+      },
+      "short_query": {
+        "hits": 20,
+        "news": {
+          "relevant": 3,
+          "found": 3,
+          "ndcg": 0.6398982488039855,
+          "recall": 1.0
+        },
+        "analysis": {
+          "relevant": 4,
+          "found": 3,
+          "ndcg": 0.6379912567896133,
+          "recall": 0.75
+        }
+      },
+      "pairs": 34
+    },
+    {
+      "query_id": "estonia",
+      "event_id": "estonia-russia-border-2026",
+      "intent": "Закрытие наземных КПП Эстонии на границе с Россией в ноябре 2026 года: решения, причины, ограничения и последствия. Не граница Финляндии, Польши или Латвии.",
+      "cutoff_at": "2026-12-03T00:00:00Z",
+      "news_context": "Решение и его вступление в силу в конце ноября, изменения к началу декабря.",
+      "query": {
+        "hits": 0,
+        "news": {
+          "relevant": 7,
+          "found": 0,
+          "ndcg": 0.0,
+          "recall": 0.0
+        },
+        "analysis": {
+          "relevant": 7,
+          "found": 0,
+          "ndcg": 0.0,
+          "recall": 0.0
+        }
+      },
+      "short_query": {
+        "hits": 20,
+        "news": {
+          "relevant": 7,
+          "found": 3,
+          "ndcg": 0.601237305944266,
+          "recall": 0.42857142857142855
+        },
+        "analysis": {
+          "relevant": 7,
+          "found": 4,
+          "ndcg": 0.6211883550265266,
+          "recall": 0.5714285714285714
+        }
+      },
+      "pairs": 44
+    },
+    {
+      "query_id": "blackout",
+      "event_id": "iberian-blackout-2025",
+      "intent": "Массовое отключение электричества в Испании и Португалии 28 апреля 2025 года: ход событий, причины, последствия и восстановление. Не более ранние отключения и не другие страны.",
+      "cutoff_at": "2025-05-06T00:00:00Z",
+      "news_context": "Известное к концу первой недели после отключения; отсутствие установленной причины тоже может быть полезным уточнением.",
+      "query": {
+        "hits": 0,
+        "news": {
+          "relevant": 3,
+          "found": 0,
+          "ndcg": 0.0,
+          "recall": 0.0
+        },
+        "analysis": {
+          "relevant": 1,
+          "found": 0,
+          "ndcg": 0.0,
+          "recall": 0.0
+        }
+      },
+      "short_query": {
+        "hits": 2,
+        "news": {
+          "relevant": 3,
+          "found": 2,
+          "ndcg": 0.7653606369886217,
+          "recall": 0.6666666666666666
+        },
+        "analysis": {
+          "relevant": 1,
+          "found": 1,
+          "ndcg": 0.8403030283801005,
+          "recall": 1.0
+        }
+      },
+      "pairs": 7
+    },
+    {
+      "query_id": "starship",
+      "event_id": "starship-test-stand-2025",
+      "intent": "Взрыв аппарата Starship на стенде SpaceX в июне 2025 года: обстоятельства, причины и последствия, не падение или взрыв в полёте на других испытаниях.",
+      "cutoff_at": "2025-06-25T00:00:00Z",
+      "news_context": "Сообщения о взрыве и выясненные к концу 24 июня обстоятельства.",
+      "query": {
+        "hits": 0,
+        "news": {
+          "relevant": 1,
+          "found": 0,
+          "ndcg": 0.0,
+          "recall": 0.0
+        },
+        "analysis": {
+          "relevant": 0,
+          "found": 0,
+          "ndcg": 0.0,
+          "recall": null
+        }
+      },
+      "short_query": {
+        "hits": 0,
+        "news": {
+          "relevant": 1,
+          "found": 0,
+          "ndcg": 0.0,
+          "recall": 0.0
+        },
+        "analysis": {
+          "relevant": 0,
+          "found": 0,
+          "ndcg": 0.0,
+          "recall": null
+        }
+      },
+      "pairs": 6
+    },
+    {
+      "query_id": "eurovision",
+      "event_id": "spain-eurovision-boycott-2026",
+      "intent": "Решение Испании бойкотировать Евровидение 2026, его причины и последствия. Не только участие России и не бойкот другого года.",
+      "cutoff_at": "2026-05-21T00:00:00Z",
+      "news_context": "Сообщения к концу недели финала о бойкоте Испании и объяснения решения.",
+      "query": {
+        "hits": 0,
+        "news": {
+          "relevant": 2,
+          "found": 0,
+          "ndcg": 0.0,
+          "recall": 0.0
+        },
+        "analysis": {
+          "relevant": 2,
+          "found": 0,
+          "ndcg": 0.0,
+          "recall": 0.0
+        }
+      },
+      "short_query": {
+        "hits": 2,
+        "news": {
+          "relevant": 2,
+          "found": 2,
+          "ndcg": 0.894999002123018,
+          "recall": 1.0
+        },
+        "analysis": {
+          "relevant": 2,
+          "found": 2,
+          "ndcg": 0.9072836011519267,
+          "recall": 1.0
+        }
+      },
+      "pairs": 7
+    }
+  ],
+  "overall": {
+    "query": {
+      "non_empty": 2,
+      "returned": 13,
+      "news": {
+        "ndcg": 0.09359133587526156,
+        "ndcg_n": 10,
+        "recall": 0.03787878787878788,
+        "recall_n": 10
+      },
+      "analysis": {
+        "ndcg": 0.10970248454061422,
+        "ndcg_n": 10,
+        "recall": 0.041666666666666664,
+        "recall_n": 9
+      }
+    },
+    "short_query": {
+      "non_empty": 9,
+      "returned": 85,
+      "news": {
+        "ndcg": 0.5870432966686926,
+        "ndcg_n": 10,
+        "recall": 0.5489177489177489,
+        "recall_n": 10
+      },
+      "analysis": {
+        "ndcg": 0.6242386276865026,
+        "ndcg_n": 10,
+        "recall": 0.7000661375661376,
+        "recall_n": 9
+      }
+    }
+  }
+}

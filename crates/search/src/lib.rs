@@ -10,7 +10,7 @@ use tantivy::schema::{
     Field, IndexRecordOption, STORED, Schema, TantivyDocument, TextFieldIndexing, TextOptions,
     Value,
 };
-use tantivy::tokenizer::{LowerCaser, SimpleTokenizer, TextAnalyzer};
+use tantivy::tokenizer::{Language, LowerCaser, SimpleTokenizer, Stemmer, TextAnalyzer};
 use tantivy::{Index, ReloadPolicy, Searcher, Term};
 
 /// Статья на входе индексатора. Заголовок уже входит в `search_text`.
@@ -55,6 +55,7 @@ impl ArticleIndex {
             "article_words",
             TextAnalyzer::builder(SimpleTokenizer::default())
                 .filter(LowerCaser)
+                .filter(Stemmer::new(Language::Russian))
                 .build(),
         );
         let mut writer = index.writer_with_num_threads(1, 32_000_000)?;
@@ -138,4 +139,38 @@ fn preview(text: &str) -> String {
         preview.push('…');
     }
     preview
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn search_matches_russian_word_forms_and_requires_all_terms() -> anyhow::Result<()> {
+        let published_at = DateTime::from_timestamp(0, 0).unwrap();
+        let index = ArticleIndex::build(
+            [(1, "Ремонт Крымского моста"), (2, "Ремонт другого моста")].map(
+                |(id, search_text)| Article {
+                    id,
+                    title: None,
+                    search_text,
+                    published_at,
+                },
+            ),
+        )?;
+
+        let ids: Vec<_> = index
+            .find("КРЫМСКИЙ мост")?
+            .into_iter()
+            .map(|hit| hit.id)
+            .collect();
+        assert_eq!(ids, [1]);
+        let ids: Vec<_> = index
+            .find("Крымским мостом")?
+            .into_iter()
+            .map(|hit| hit.id)
+            .collect();
+        assert_eq!(ids, [1]);
+        Ok(())
+    }
 }
