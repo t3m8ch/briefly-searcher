@@ -3,16 +3,21 @@
 //! Здесь живут схема, миграции (`migrations/`) и все SQL-запросы. Остальные
 //! crates вызывают функции этого crate и сами SQL не пишут.
 
+mod laravel_admin;
 mod normalization;
 mod search;
-pub use normalization::{NormalizerLock, NormalizerState};
-pub use search::{ArticleForReading, ArticlePartLink, SearchArticle};
+pub use laravel_admin::{LaravelAdminSummary, QueueFailure};
+pub use normalization::{
+    NormalizationFreshness, NormalizationPublication, NormalizerLock, NormalizerState,
+    decode_article_status,
+};
+pub use search::SearchArticle;
 
 use chrono::{DateTime, Utc};
-use sqlx::migrate::{MigrateError, Migrator};
+use sqlx::migrate::Migrator;
 use sqlx::{Connection, PgConnection, PgPool, Postgres, Transaction};
 
-/// Миграции, вшитые в бинарник. Открыты для тестов других crates:
+/// Исторические SQLx-миграции для тестов. В деплое схема управляется Laravel.
 /// `#[sqlx::test(migrator = "briefly_searcher_storage::MIGRATOR")]`.
 pub static MIGRATOR: Migrator = sqlx::migrate!();
 
@@ -21,12 +26,12 @@ pub static MIGRATOR: Migrator = sqlx::migrate!();
 pub enum Error {
     #[error("не удалось подключиться к PostgreSQL: {0}")]
     Connect(#[source] sqlx::Error),
-    #[error("не удалось применить миграции: {0}")]
-    Migrate(#[from] MigrateError),
     #[error("ошибка запроса к PostgreSQL: {0}")]
     Query(#[from] sqlx::Error),
     #[error("номер части не помещается в INT: {0}")]
     PartNumber(#[from] std::num::TryFromIntError),
+    #[error("неизвестный статус статьи в PostgreSQL")]
+    UnknownArticleStatus,
 }
 
 /// Состояние прохода, выведенное из `ingestion_state` и `raw_posts`.
@@ -39,6 +44,29 @@ pub struct PassState {
     /// `min(message_id)` среди строк новее `newest_fetched_id` (при `None` —
     /// среди всех строк). `None`, если незавершённого прохода нет.
     pub resume_before: Option<i64>,
+}
+
+/// Согласованный снимок курсора и сроков для scheduler и воркера загрузки.
+#[derive(Clone, Copy, Debug)]
+pub struct FeedScheduleState {
+    pub newest_fetched_id: Option<i64>,
+    pub resume_before: Option<i64>,
+    pub flood_wait_until: Option<DateTime<Utc>>,
+    pub last_successful_request_at: Option<DateTime<Utc>>,
+    pub last_request_at: Option<DateTime<Utc>>,
+    pub last_pass_completed_at: Option<DateTime<Utc>>,
+}
+
+impl FeedScheduleState {
+    /// Старый загрузчик обновлял только время успешного запроса.
+    pub fn effective_last_request_at(&self) -> Option<DateTime<Utc>> {
+        self.last_request_at.max(self.last_successful_request_at)
+    }
+
+    pub fn effective_last_pass_completed_at(&self) -> Option<DateTime<Utc>> {
+        self.last_pass_completed_at
+            .max(self.last_successful_request_at)
+    }
 }
 
 /// Сообщение Telegram для вставки в `raw_posts`.
@@ -72,14 +100,10 @@ pub struct AdminSummary {
     pub flood_wait_until: Option<DateTime<Utc>>,
     /// Последний успешный запрос к Telegram.
     pub last_successful_request_at: Option<DateTime<Utc>>,
-    /// Последний heartbeat основного цикла загрузчика.
-    pub last_heartbeat_at: Option<DateTime<Utc>>,
     /// Последняя ошибка загрузчика; после успешных запросов не очищается.
     pub last_error: Option<String>,
     /// Когда случилась последняя ошибка.
     pub last_error_at: Option<DateTime<Utc>>,
-    /// Когда загрузчик повторит попытку после ошибки.
-    pub next_attempt_at: Option<DateTime<Utc>>,
     pub normalized_up_to: Option<i64>,
     pub normalizer_heartbeat_at: Option<DateTime<Utc>>,
     pub normalizer_error: Option<String>,
@@ -153,15 +177,6 @@ impl Storage {
     /// Оборачивает готовый пул, например пул тестовой БД `#[sqlx::test]`.
     pub fn from_pool(pool: PgPool) -> Self {
         Self { pool }
-    }
-
-    /// Применяет все ещё не применённые миграции.
-    ///
-    /// Вызывается только разовой командой `migrate`; долгоживущие процессы
-    /// схему не меняют.
-    pub async fn migrate(&self) -> Result<(), Error> {
-        MIGRATOR.run(&self.pool).await?;
-        Ok(())
     }
 
     /// Берёт блокировку единственного экземпляра загрузчика на отдельном
@@ -252,6 +267,36 @@ impl Storage {
         Ok(saved)
     }
 
+    /// Читает сроки и сохранённый курсор в одном снимке PostgreSQL.
+    pub async fn feed_schedule_state(&self) -> Result<FeedScheduleState, Error> {
+        Self::read_feed_schedule_state(&self.pool).await
+    }
+
+    async fn read_feed_schedule_state(
+        executor: impl sqlx::PgExecutor<'_>,
+    ) -> Result<FeedScheduleState, Error> {
+        Ok(sqlx::query_as!(
+            FeedScheduleState,
+            r#"
+            SELECT newest_fetched_id, flood_wait_until, last_successful_request_at,
+                last_request_at, last_pass_completed_at,
+                (SELECT min(message_id) FROM raw_posts
+                 WHERE message_id > COALESCE(s.newest_fetched_id, 0)) AS resume_before
+            FROM ingestion_state s
+            "#,
+        )
+        .fetch_one(executor)
+        .await?)
+    }
+
+    /// Отмечает обращение к источнику независимо от того, сохранилась ли страница.
+    pub async fn record_feed_request(&self, at: DateTime<Utc>) -> Result<(), Error> {
+        sqlx::query!("UPDATE ingestion_state SET last_request_at = $1", at)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
     /// Срок паузы после `FLOOD_WAIT`, записанный последним; может быть уже в
     /// прошлом.
     pub async fn flood_wait_until(&self) -> Result<Option<DateTime<Utc>>, Error> {
@@ -270,37 +315,9 @@ impl Storage {
         Ok(())
     }
 
-    /// Записывает heartbeat загрузчика: его основной цикл жив.
-    pub async fn record_heartbeat(&self, at: DateTime<Utc>) -> Result<(), Error> {
-        sqlx::query!("UPDATE worker_state SET last_heartbeat_at = $1", at)
-            .execute(&self.pool)
-            .await?;
-        Ok(())
-    }
-
-    /// Записывает ошибку загрузчика и время следующей попытки.
-    ///
-    /// Прошлая ошибка заменяется новой; успешные запросы её не очищают.
-    pub async fn record_error(
-        &self,
-        error: &str,
-        at: DateTime<Utc>,
-        next_attempt_at: DateTime<Utc>,
-    ) -> Result<(), Error> {
-        sqlx::query!(
-            "UPDATE worker_state
-             SET last_error = $1, last_error_at = $2, next_attempt_at = $3",
-            error,
-            at,
-            next_attempt_at,
-        )
-        .execute(&self.pool)
-        .await?;
-        Ok(())
-    }
-
-    /// Собирает сводку для веб-админки.
-    pub async fn admin_summary(&self) -> Result<AdminSummary, Error> {
+    async fn read_admin_summary(
+        executor: impl sqlx::PgExecutor<'_>,
+    ) -> Result<AdminSummary, Error> {
         // Один оператор видит один снимок данных (READ COMMITTED), поэтому
         // счётчик и граница прохода не разойдутся посреди сохранения страницы.
         let summary = sqlx::query_as!(
@@ -316,10 +333,8 @@ impl Storage {
                 (SELECT count(*) FROM raw_posts) AS "raw_posts_count!",
                 i.flood_wait_until,
                 i.last_successful_request_at,
-                w.last_heartbeat_at,
                 w.last_error,
                 w.last_error_at,
-                w.next_attempt_at,
                 n.normalized_up_to,
                 n.last_heartbeat_at AS normalizer_heartbeat_at,
                 n.last_error AS normalizer_error,
@@ -347,7 +362,7 @@ impl Storage {
             FROM ingestion_state i CROSS JOIN worker_state w CROSS JOIN normalizer_state n
             "#
         )
-        .fetch_one(&self.pool)
+        .fetch_one(executor)
         .await?;
         Ok(summary)
     }

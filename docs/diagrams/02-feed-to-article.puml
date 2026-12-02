@@ -2,7 +2,8 @@
 skinparam monochrome true
 skinparam shadowing false
 hide footbox
-title От страницы Telegram до статей в PostgreSQL
+' Историческая схема до перехода на Laravel. Текущий запуск: ../release-laravel.md.
+title До Laravel: От страницы Telegram до статей в PostgreSQL
 
 participant "Telegram\nвеб-лента" as feed
 participant "loader" as loader

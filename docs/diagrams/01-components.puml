@@ -2,7 +2,8 @@
 !pragma layout smetana
 skinparam monochrome true
 skinparam shadowing false
-title Briefly Searcher: компоненты
+' Историческая схема до перехода на Laravel. Текущий запуск: ../release-laravel.md.
+title До Laravel: Briefly Searcher: компоненты
 
 actor "Оператор" as operator
 cloud "Telegram\nПубличная веб-лента t.me/s" as feed

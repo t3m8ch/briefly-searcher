@@ -35,7 +35,86 @@ pub struct NormalizerState {
     pub last_error_at: Option<DateTime<Utc>>,
 }
 
+/// Идентификатор и метаданные одного успешно опубликованного результата.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, sqlx::FromRow)]
+pub struct NormalizationPublication {
+    /// Меняется при каждой публикации, даже если граница не изменилась.
+    pub id: i64,
+    pub normalized_up_to: i64,
+    /// `None` для результата старого нормализатора.
+    pub rules_version: Option<i32>,
+}
+
+/// Граница и версия правил, по которым scheduler и админка определяют свежесть.
+#[derive(sqlx::FromRow)]
+pub struct NormalizationFreshness {
+    pub newest_fetched_id: Option<i64>,
+    pub normalized_up_to: Option<i64>,
+    pub rules_version: Option<i32>,
+}
+
+impl NormalizationFreshness {
+    pub fn is_current(&self, rules_version: i32) -> bool {
+        self.newest_fetched_id
+            .zip(self.normalized_up_to)
+            .is_some_and(|(newest, normalized)| normalized >= newest)
+            && self.rules_version == Some(rules_version)
+    }
+}
+
+const ARTICLE_STATUS: [(ArticleStatus, &str); 3] = [
+    (ArticleStatus::Single, "single"),
+    (ArticleStatus::Complete, "complete"),
+    (ArticleStatus::Incomplete, "incomplete"),
+];
+
+pub fn decode_article_status(value: &str) -> Result<ArticleStatus, Error> {
+    ARTICLE_STATUS
+        .iter()
+        .find(|(_, label)| *label == value)
+        .map(|(status, _)| *status)
+        .ok_or(Error::UnknownArticleStatus)
+}
+
+fn encode_article_status(status: ArticleStatus) -> &'static str {
+    let label = match status {
+        ArticleStatus::Single => 0,
+        ArticleStatus::Complete => 1,
+        ArticleStatus::Incomplete => 2,
+    };
+    ARTICLE_STATUS[label].1
+}
+
 impl Storage {
+    /// Текущая публикация, если пересчитана хотя бы одна завершённая граница.
+    /// Требует Laravel-миграцию метаданных публикации.
+    pub async fn normalization_publication(
+        &self,
+    ) -> Result<Option<NormalizationPublication>, Error> {
+        Ok(sqlx::query_as(
+            "SELECT publication_id AS id, normalized_up_to, rules_version
+             FROM normalizer_state WHERE normalized_up_to IS NOT NULL",
+        )
+        .fetch_optional(&self.pool)
+        .await?)
+    }
+
+    /// Граница для полного пересчёта, если публикация отстаёт или версия изменилась.
+    pub async fn pending_normalization_boundary(
+        &self,
+        rules_version: i32,
+    ) -> Result<Option<i64>, Error> {
+        let freshness: NormalizationFreshness = sqlx::query_as(
+            "SELECT newest_fetched_id, normalized_up_to, rules_version
+             FROM ingestion_state CROSS JOIN normalizer_state",
+        )
+        .fetch_one(&self.pool)
+        .await?;
+        Ok(freshness
+            .newest_fetched_id
+            .filter(|_| !freshness.is_current(rules_version)))
+    }
+
     pub async fn try_lock_normalizer(&self) -> Result<Option<NormalizerLock>, Error> {
         let mut connection = PgConnection::connect_with(&self.pool.connect_options())
             .await
@@ -52,14 +131,6 @@ impl Storage {
             connection.close().await?;
             Ok(None)
         }
-    }
-
-    pub async fn newest_fetched_id(&self) -> Result<Option<i64>, Error> {
-        Ok(
-            sqlx::query_scalar!("SELECT newest_fetched_id FROM ingestion_state")
-                .fetch_one(&self.pool)
-                .await?,
-        )
     }
 
     /// Граница передаётся явно: загруженный позже блок не попадёт в пересчёт.
@@ -97,14 +168,15 @@ impl Storage {
         Ok(())
     }
 
-    /// Обе таблицы и граница публикуются одной транзакцией. При любой ошибке
-    /// (включая FK/дубликат ID) прежний результат остаётся целиком.
-    pub async fn replace_normalized(
+    /// Обе таблицы, граница и версия правил публикуются одной транзакцией.
+    /// Вызывающий код держит блокировку нормализатора.
+    pub async fn replace_versioned_normalized(
         &self,
         result: &Normalized,
-        boundary: Option<i64>,
+        boundary: i64,
         started_at: DateTime<Utc>,
         duration_ms: i64,
+        rules_version: i32,
     ) -> Result<(), Error> {
         let saving_started = Instant::now();
         let mut tx = self.pool.begin().await?;
@@ -133,6 +205,11 @@ impl Storage {
         .execute(&mut *tx)
         .await?;
 
+        sqlx::query("UPDATE normalizer_state SET rules_version = $1")
+            .bind(rules_version)
+            .execute(&mut *tx)
+            .await?;
+
         tx.commit().await?;
         Ok(())
     }
@@ -147,11 +224,7 @@ async fn insert_articles(
     let texts: Vec<_> = articles.iter().map(|a| a.search_text.as_str()).collect();
     let statuses: Vec<_> = articles
         .iter()
-        .map(|a| match a.status {
-            ArticleStatus::Single => "single",
-            ArticleStatus::Complete => "complete",
-            ArticleStatus::Incomplete => "incomplete",
-        })
+        .map(|a| encode_article_status(a.status))
         .collect();
     let totals: Vec<Option<i32>> = articles
         .iter()

@@ -1,6 +1,18 @@
-//! Процессы Briefly Searcher, которые бинарник запускает командами.
+//! Адаптеры Briefly Searcher для Laravel.
 
-pub mod clock;
-pub mod loader;
+pub mod feed_timing;
+pub mod laravel_admin;
+pub mod laravel_search;
 pub mod normalizer;
-pub mod web;
+
+/// Имя канала для запросов к веб-ленте и ссылок на сообщения.
+#[derive(laravel::config::Section)]
+pub struct TelegramChannel {
+    #[env("TELEGRAM_CHANNEL", default = "brieflyru")]
+    pub name: String,
+}
+
+fn register_views(app: &mut laravel::container::Registrar) {
+    app.views()
+        .namespace("briefly", laravel::embed!("resources/views"));
+}
