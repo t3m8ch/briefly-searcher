@@ -1,0 +1,24 @@
+diff --git a/wembeddings/wembeddings.py b/wembeddings/wembeddings.py
+index 16f3ea2..22049fa 100644
+--- a/wembeddings/wembeddings.py
++++ b/wembeddings/wembeddings.py
+@@ -51,6 +51,7 @@ class WEmbeddings:
+ 
+                 self._transformers_model = transformers.TFAutoModel.from_pretrained(
+                     self._transformers_model_name,
++                    use_safetensors=False,
+                     config=transformers.AutoConfig.from_pretrained(self._transformers_model_name, output_hidden_states=True),
+                 )
+ 
+@@ -146,7 +147,10 @@ class WEmbeddings:
+             for i, segment in enumerate(segments):
+                 np_segments[i, :len(segment)] = segment
+ 
+-            embeddings_with_parts = model.compute_embeddings(np_subwords, np_segments).numpy()
++            computed = model.compute_embeddings(np_subwords, np_segments)
++            if not computed.device.endswith("GPU:0"):
++                raise RuntimeError("Contextual embeddings were not placed on GPU: " + computed.device)
++            embeddings_with_parts = computed.numpy()
+ 
+             # Concatenate splitted sentences
+             current_sentence_part = 0

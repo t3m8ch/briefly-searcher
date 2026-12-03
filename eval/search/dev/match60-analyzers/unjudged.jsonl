@@ -1,0 +1,23 @@
+{"query_id": "blackout", "article_id": 10091, "ranks": {"rs-morphy4-match60": {"query": 11}, "udpipe2-match60": {"query": 11}}}
+{"query_id": "blackout", "article_id": 12640, "ranks": {"rs-morphy4-match60": {"query": 9}, "udpipe2-match60": {"query": 8}}}
+{"query_id": "blackout", "article_id": 14420, "ranks": {"rs-morphy4-match60": {"query": 7}, "udpipe2-match60": {"query": 6}}}
+{"query_id": "blackout", "article_id": 16845, "ranks": {"rs-morphy4-match60": {"query": 16}, "udpipe2-match60": {"query": 14}}}
+{"query_id": "blackout", "article_id": 18440, "ranks": {"rs-morphy4-match60": {"query": 6}, "udpipe2-match60": {"query": 5}}}
+{"query_id": "blackout", "article_id": 19462, "ranks": {"rs-morphy4-match60": {"query": 18}}}
+{"query_id": "blackout", "article_id": 21165, "ranks": {"rs-morphy4-match60": {"query": 19}, "udpipe2-match60": {"query": 16}}}
+{"query_id": "blackout", "article_id": 21850, "ranks": {"rs-morphy4-match60": {"query": 15}, "udpipe2-match60": {"query": 17}}}
+{"query_id": "blackout", "article_id": 22430, "ranks": {"rs-morphy4-match60": {"query": 10}, "udpipe2-match60": {"query": 9}}}
+{"query_id": "blackout", "article_id": 24140, "ranks": {"udpipe2-match60": {"query": 19}}}
+{"query_id": "blackout", "article_id": 26523, "ranks": {"rs-morphy4-match60": {"query": 14}, "udpipe2-match60": {"query": 13}}}
+{"query_id": "blackout", "article_id": 28958, "ranks": {"udpipe2-match60": {"query": 20}}}
+{"query_id": "blackout", "article_id": 29298, "ranks": {"udpipe2-match60": {"query": 18}}}
+{"query_id": "blackout", "article_id": 29438, "ranks": {"rs-morphy4-match60": {"query": 13}, "udpipe2-match60": {"query": 12}}}
+{"query_id": "blackout", "article_id": 29674, "ranks": {"rs-morphy4-match60": {"query": 17}, "udpipe2-match60": {"query": 15}}}
+{"query_id": "blackout", "article_id": 34923, "ranks": {"rs-morphy4-match60": {"query": 20}}}
+{"query_id": "bridge", "article_id": 134, "ranks": {"rs-morphy4-match60": {"short_query": 20}, "udpipe2-match60": {"short_query": 20}}}
+{"query_id": "deepseek", "article_id": 3698, "ranks": {"rs-morphy4-match60": {"short_query": 20}}}
+{"query_id": "deepseek", "article_id": 16664, "ranks": {"udpipe2-match60": {"short_query": 19}}}
+{"query_id": "estonia", "article_id": 18769, "ranks": {"udpipe2-match60": {"short_query": 16}}}
+{"query_id": "estonia", "article_id": 42351, "ranks": {"rs-morphy4-match60": {"short_query": 17}}}
+{"query_id": "sept11", "article_id": 44628, "ranks": {"rs-morphy4-match60": {"query": 20}}}
+{"query_id": "shenzhen", "article_id": 49374, "ranks": {"rs-morphy4-match60": {"query": 20}, "udpipe2-match60": {"query": 20}}}

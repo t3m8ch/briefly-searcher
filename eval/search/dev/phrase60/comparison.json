@@ -1,0 +1,74 @@
+{
+  "judged_pairs": 407,
+  "unjudged_pairs": 0,
+  "overall": {
+    "content60": {
+      "query": {
+        "empty": 0,
+        "returned": 139,
+        "news": {
+          "ndcg@10": 0.6383247034151259,
+          "recall@20": 0.5677489177489178,
+          "ndcg_n": 10,
+          "recall_n": 10
+        },
+        "analysis": {
+          "ndcg@10": 0.6736102369140238,
+          "recall@20": 0.5590398761130468,
+          "ndcg_n": 10,
+          "recall_n": 9
+        }
+      },
+      "short_query": {
+        "empty": 0,
+        "returned": 127,
+        "news": {
+          "ndcg@10": 0.7232967882983482,
+          "recall@20": 0.7229437229437229,
+          "ndcg_n": 10,
+          "recall_n": 10
+        },
+        "analysis": {
+          "ndcg@10": 0.7545854262077738,
+          "recall@20": 0.7519679958704348,
+          "ndcg_n": 10,
+          "recall_n": 9
+        }
+      }
+    },
+    "phrase60": {
+      "query": {
+        "empty": 0,
+        "returned": 139,
+        "news": {
+          "ndcg@10": 0.6059497216313621,
+          "recall@20": 0.5722943722943723,
+          "ndcg_n": 10,
+          "recall_n": 10
+        },
+        "analysis": {
+          "ndcg@10": 0.6449631874399661,
+          "recall@20": 0.5617499032133179,
+          "ndcg_n": 10,
+          "recall_n": 9
+        }
+      },
+      "short_query": {
+        "empty": 0,
+        "returned": 127,
+        "news": {
+          "ndcg@10": 0.7254859703139291,
+          "recall@20": 0.7041125541125541,
+          "ndcg_n": 10,
+          "recall_n": 10
+        },
+        "analysis": {
+          "ndcg@10": 0.7643915097899613,
+          "recall@20": 0.736094979997419,
+          "ndcg_n": 10,
+          "recall_n": 9
+        }
+      }
+    }
+  }
+}

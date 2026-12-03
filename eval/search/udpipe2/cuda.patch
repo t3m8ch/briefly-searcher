@@ -1,0 +1,57 @@
+diff --git a/udpipe2.py b/udpipe2.py
+index a9bc9a8..fc13997 100755
+--- a/udpipe2.py
++++ b/udpipe2.py
+@@ -18,6 +18,12 @@ os.environ.setdefault("TF_USE_LEGACY_KERAS", "1")  # Use legacy Keras 2, not Ker
+ 
+ import numpy as np
+ import tensorflow as tf
++
++gpus = tf.config.list_physical_devices("GPU")
++if not gpus:
++    raise RuntimeError("CUDA GPU is required for this experiment")
++for gpu in gpus:
++    tf.config.experimental.set_memory_growth(gpu, True)
+ import ufal.chu_liu_edmonds
+ 
+ import udpipe2_dataset
+@@ -49,7 +55,7 @@ class UDPipe2:
+         graph.seed = seed
+         self.session = tf.Session(graph=graph, config=tf.ConfigProto(inter_op_parallelism_threads=threads,
+                                                                      intra_op_parallelism_threads=threads,
+-                                                                     allow_soft_placement=True))
++                                                                     allow_soft_placement=True, gpu_options=tf.GPUOptions(allow_growth=True)))
+ 
+     def construct(self, args, train, devs, tests, predict_only):
+         num_words = len(train.factors[train.FORMS].words)
+@@ -369,7 +375,16 @@ class UDPipe2:
+             targets = [self.predictions]
+             if self.morphodita: targets.extend([self.predictions_logits["XPOS"], self.predictions_logits["LEMMAS"]])
+             if args.parse: targets.extend([self.heads_logs, self.deprel_hidden_layer])
+-            predictions, *other_values = self.session.run(targets, feeds)
++            if not getattr(self, "_gpu_verified", False):
++                metadata = tf.RunMetadata()
++                predictions, *other_values = self.session.run(targets, feeds, options=tf.RunOptions(trace_level=tf.RunOptions.FULL_TRACE), run_metadata=metadata)
++                kernels = [node.node_name for device in metadata.step_stats.dev_stats if "gpu" in device.device.lower() for node in device.node_stats if "matmul" in node.node_name.lower() or "cudnn" in node.node_name.lower()]
++                if not kernels:
++                    raise RuntimeError("No GPU matrix or cuDNN kernels observed in actual tagging inference")
++                print("CUDA tagging verified: " + str(kernels[:5]), file=sys.stderr, flush=True)
++                self._gpu_verified = True
++            else:
++                predictions, *other_values = self.session.run(targets, feeds)
+             if self.morphodita: xpos_logits, lemma_logits, *other_values = other_values
+             if args.parse: prior_heads, deprel_hidden_layer, *other_values = other_values
+ 
+diff --git a/udpipe2_server.py b/udpipe2_server.py
+index 197a764..bd17726 100755
+--- a/udpipe2_server.py
++++ b/udpipe2_server.py
+@@ -377,7 +377,7 @@ class UDServer(socketserver.ThreadingTCPServer):
+     daemon_threads = False
+ 
+     def __init__(self, server_args, models):
+-        super().__init__(("", server_args.port), self.UDServerRequestHandler)
++        super().__init__(("127.0.0.1", server_args.port), self.UDServerRequestHandler)
+ 
+         self._server_args = server_args
+         self._models = models

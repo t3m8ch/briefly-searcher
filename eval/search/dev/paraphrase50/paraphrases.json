@@ -1,0 +1,87 @@
+{
+  "model": "cointegrated/rut5-base-paraphraser",
+  "revision": "9577830daa0775b14330b110a30376f5988ecd4f",
+  "decoding": {
+    "encoder_no_repeat_ngram_size": 4,
+    "num_beams": 5,
+    "do_sample": false
+  },
+  "torch": "2.8.0+cu128",
+  "transformers": "4.57.6",
+  "cuda": "12.8",
+  "gpu": "NVIDIA GeForce RTX 3060",
+  "tensors_device": "cuda:0",
+  "peak_allocated_mib": 961.1,
+  "queries": [
+    {
+      "query_id": "titan",
+      "query": "что случилось с батискафом Титан",
+      "paraphrase": "Что случилось с Титаном",
+      "max_length": 25,
+      "generation_ms": 3018.4
+    },
+    {
+      "query_id": "deepseek",
+      "query": "почему DeepSeek обвалил акции американских компаний",
+      "paraphrase": "DeepSeek опубликовал видео обвала акций компаний в США",
+      "max_length": 32,
+      "generation_ms": 364.2
+    },
+    {
+      "query_id": "chernobyl",
+      "query": "что происходит с защитным саркофагом Чернобыльской АЭС",
+      "paraphrase": "Что известно о состоянии защитного саркофага Чернобыльской атомной электростанции",
+      "max_length": 34,
+      "generation_ms": 307.4
+    },
+    {
+      "query_id": "shenzhen",
+      "query": "что известно о встрече Трампа, Си и Путина в Шэньчжэне",
+      "paraphrase": "Путин и Трампа встретятся в Шэньцжэне",
+      "max_length": 46,
+      "generation_ms": 380.6
+    },
+    {
+      "query_id": "bridge",
+      "query": "что известно о повреждении Крымского моста в июле 2023",
+      "paraphrase": "Путин открыл железнодорожное движение по Крымскому мосту",
+      "max_length": 38,
+      "generation_ms": 354.9
+    },
+    {
+      "query_id": "sept11",
+      "query": "что изменилось после терактов 11 сентября в США",
+      "paraphrase": "Посольство РФ в США выясняет, были ли жертвы терактов в Ираке",
+      "max_length": 32,
+      "generation_ms": 522.3
+    },
+    {
+      "query_id": "estonia",
+      "query": "почему Эстония закрыла сухопутную границу с Россией",
+      "paraphrase": "В Эстонии закрыли границу с РФ и Эстонией",
+      "max_length": 34,
+      "generation_ms": 332.5
+    },
+    {
+      "query_id": "blackout",
+      "query": "почему отключилось электричество в Испании",
+      "paraphrase": "В Испании отключили электричество из-за коронавируса",
+      "max_length": 28,
+      "generation_ms": 373.9
+    },
+    {
+      "query_id": "starship",
+      "query": "почему Starship взорвался на испытательном стенде",
+      "paraphrase": "Появилось видео с места крушения Starship в Иране",
+      "max_length": 34,
+      "generation_ms": 258.9
+    },
+    {
+      "query_id": "eurovision",
+      "query": "почему Испания бойкотировала Евровидение 2026",
+      "paraphrase": "Испания отказалась от участия в Евровидении 2026 года",
+      "max_length": 28,
+      "generation_ms": 276.4
+    }
+  ]
+}
