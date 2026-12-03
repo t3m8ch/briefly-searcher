@@ -36,7 +36,7 @@
           "recall": 0.5
         }
       },
-      "pairs": 8
+      "pairs": 22
     },
     {
       "query_id": "deepseek",
@@ -74,7 +74,7 @@
           "recall": 0.0
         }
       },
-      "pairs": 10
+      "pairs": 81
     },
     {
       "query_id": "chernobyl",
@@ -112,7 +112,7 @@
           "recall": 0.0
         }
       },
-      "pairs": 56
+      "pairs": 91
     },
     {
       "query_id": "shenzhen",
@@ -120,13 +120,13 @@
       "query": {
         "hits": 1,
         "news": {
-          "relevant": 22,
+          "relevant": 23,
           "found": 0,
           "ndcg": 0.07858473101834644,
           "recall": 0.0
         },
         "analysis": {
-          "relevant": 32,
+          "relevant": 46,
           "found": 0,
           "ndcg": 0.07336392209936006,
           "recall": 0.0
@@ -138,19 +138,19 @@
       "short_query": {
         "hits": 20,
         "news": {
-          "relevant": 22,
+          "relevant": 23,
           "found": 6,
           "ndcg": 0.49983845004111205,
-          "recall": 0.2727272727272727
+          "recall": 0.2608695652173913
         },
         "analysis": {
-          "relevant": 32,
+          "relevant": 46,
           "found": 14,
           "ndcg": 0.6361227496448405,
-          "recall": 0.4375
+          "recall": 0.30434782608695654
         }
       },
-      "pairs": 53
+      "pairs": 79
     },
     {
       "query_id": "bridge",
@@ -188,7 +188,7 @@
           "recall": 0.5
         }
       },
-      "pairs": 21
+      "pairs": 25
     },
     {
       "query_id": "sept11",
@@ -202,9 +202,9 @@
           "recall": 0.0
         },
         "analysis": {
-          "relevant": 4,
+          "relevant": 8,
           "found": 0,
-          "ndcg": 0.1233781076433543,
+          "ndcg": 0.10529614491368276,
           "recall": 0.0
         }
       },
@@ -220,13 +220,13 @@
           "recall": 0.3333333333333333
         },
         "analysis": {
-          "relevant": 4,
+          "relevant": 8,
           "found": 1,
-          "ndcg": 0.5017202595068727,
-          "recall": 0.25
+          "ndcg": 0.4281894913146028,
+          "recall": 0.125
         }
       },
-      "pairs": 34
+      "pairs": 74
     },
     {
       "query_id": "estonia",
@@ -264,7 +264,7 @@
           "recall": 0.14285714285714285
         }
       },
-      "pairs": 44
+      "pairs": 86
     },
     {
       "query_id": "blackout",
@@ -302,7 +302,7 @@
           "recall": 0.0
         }
       },
-      "pairs": 7
+      "pairs": 107
     },
     {
       "query_id": "starship",
@@ -340,7 +340,7 @@
           "recall": null
         }
       },
-      "pairs": 6
+      "pairs": 8
     },
     {
       "query_id": "eurovision",
@@ -378,7 +378,7 @@
           "recall": 0.5
         }
       },
-      "pairs": 7
+      "pairs": 11
     }
   ],
   "overall": {
@@ -386,15 +386,15 @@
       "non_empty": 2,
       "returned": 2,
       "news": {
-        "ndcg": 0.0228408932731338,
-        "ndcg_n": 10,
+        "ndcg": 0.022840893273133798,
         "recall": 0.0,
+        "ndcg_n": 10,
         "recall_n": 10
       },
       "analysis": {
-        "ndcg": 0.019674202974271436,
-        "ndcg_n": 10,
+        "ndcg": 0.017866006701304282,
         "recall": 0.0,
+        "ndcg_n": 10,
         "recall_n": 9
       }
     },
@@ -403,24 +403,25 @@
       "returned": 40,
       "news": {
         "ndcg": 0.2665106449573814,
+        "recall": 0.150978731413514,
         "ndcg_n": 10,
-        "recall": 0.15216450216450217,
         "recall_n": 10
       },
       "analysis": {
-        "ndcg": 0.3130924684560131,
+        "ndcg": 0.30573939163678604,
+        "recall": 0.23024499654934438,
         "ndcg_n": 10,
-        "recall": 0.2589285714285714,
         "recall_n": 9
       }
     }
   },
   "totals": {
-    "pairs": 246,
-    "new": 172,
+    "pairs": 584,
+    "new": 510,
     "reused": 74,
-    "reviewed": 11,
-    "audited": 36,
-    "snowball_added": 36
+    "reviewed": 16,
+    "audited": 57,
+    "snowball_added": 36,
+    "experiment_added": 338
   }
 }

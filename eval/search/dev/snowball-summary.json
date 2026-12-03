@@ -2,8 +2,9 @@
   "analyzer": "SimpleTokenizer + LowerCaser + Stemmer(Russian)",
   "baseline_summary": "summary.json",
   "totals": {
-    "pairs": 246,
-    "snowball_added": 36
+    "pairs": 584,
+    "snowball_added": 36,
+    "experiment_added": 338
   },
   "topics": [
     {
@@ -42,7 +43,7 @@
           "recall": 0.5
         }
       },
-      "pairs": 8
+      "pairs": 22
     },
     {
       "query_id": "deepseek",
@@ -80,7 +81,7 @@
           "recall": 1.0
         }
       },
-      "pairs": 10
+      "pairs": 81
     },
     {
       "query_id": "chernobyl",
@@ -118,7 +119,7 @@
           "recall": 0.5
         }
       },
-      "pairs": 56
+      "pairs": 91
     },
     {
       "query_id": "shenzhen",
@@ -129,34 +130,34 @@
       "query": {
         "hits": 6,
         "news": {
-          "relevant": 22,
+          "relevant": 23,
           "found": 1,
           "ndcg": 0.2989886782705867,
-          "recall": 0.045454545454545456
+          "recall": 0.043478260869565216
         },
         "analysis": {
-          "relevant": 32,
+          "relevant": 46,
           "found": 4,
           "ndcg": 0.4491482863059513,
-          "recall": 0.125
+          "recall": 0.08695652173913043
         }
       },
       "short_query": {
         "hits": 20,
         "news": {
-          "relevant": 22,
+          "relevant": 23,
           "found": 4,
           "ndcg": 0.3736306723356858,
-          "recall": 0.18181818181818182
+          "recall": 0.17391304347826086
         },
         "analysis": {
-          "relevant": 32,
+          "relevant": 46,
           "found": 10,
           "ndcg": 0.44855064232051695,
-          "recall": 0.3125
+          "recall": 0.21739130434782608
         }
       },
-      "pairs": 53
+      "pairs": 79
     },
     {
       "query_id": "bridge",
@@ -194,7 +195,7 @@
           "recall": 0.6666666666666666
         }
       },
-      "pairs": 21
+      "pairs": 25
     },
     {
       "query_id": "sept11",
@@ -211,10 +212,10 @@
           "recall": 0.3333333333333333
         },
         "analysis": {
-          "relevant": 4,
+          "relevant": 8,
           "found": 1,
-          "ndcg": 0.6478765591001909,
-          "recall": 0.25
+          "ndcg": 0.5529255177943754,
+          "recall": 0.125
         }
       },
       "short_query": {
@@ -226,13 +227,13 @@
           "recall": 1.0
         },
         "analysis": {
-          "relevant": 4,
+          "relevant": 8,
           "found": 3,
-          "ndcg": 0.6379912567896133,
-          "recall": 0.75
+          "ndcg": 0.5444889787317161,
+          "recall": 0.375
         }
       },
-      "pairs": 34
+      "pairs": 74
     },
     {
       "query_id": "estonia",
@@ -270,7 +271,7 @@
           "recall": 0.5714285714285714
         }
       },
-      "pairs": 44
+      "pairs": 86
     },
     {
       "query_id": "blackout",
@@ -308,7 +309,7 @@
           "recall": 1.0
         }
       },
-      "pairs": 7
+      "pairs": 107
     },
     {
       "query_id": "starship",
@@ -346,7 +347,7 @@
           "recall": null
         }
       },
-      "pairs": 6
+      "pairs": 8
     },
     {
       "query_id": "eurovision",
@@ -384,7 +385,7 @@
           "recall": 1.0
         }
       },
-      "pairs": 7
+      "pairs": 11
     }
   ],
   "overall": {
@@ -393,14 +394,14 @@
       "returned": 13,
       "news": {
         "ndcg": 0.09359133587526156,
+        "recall": 0.03768115942028985,
         "ndcg_n": 10,
-        "recall": 0.03787878787878788,
         "recall_n": 10
       },
       "analysis": {
-        "ndcg": 0.10970248454061422,
+        "ndcg": 0.10020738041003267,
+        "recall": 0.02355072463768116,
         "ndcg_n": 10,
-        "recall": 0.041666666666666664,
         "recall_n": 9
       }
     },
@@ -409,14 +410,14 @@
       "returned": 85,
       "news": {
         "ndcg": 0.5870432966686926,
+        "recall": 0.5481272350837568,
         "ndcg_n": 10,
-        "recall": 0.5489177489177489,
         "recall_n": 10
       },
       "analysis": {
-        "ndcg": 0.6242386276865026,
+        "ndcg": 0.614888399880713,
+        "recall": 0.6478318380492294,
         "ndcg_n": 10,
-        "recall": 0.7000661375661376,
         "recall_n": 9
       }
     }
