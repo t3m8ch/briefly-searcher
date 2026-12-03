@@ -1,0 +1,612 @@
+{
+  "judged_pairs": 407,
+  "unjudged_pairs_in_top50": 155,
+  "overall": {
+    "query": {
+      "returned50": 277,
+      "unjudged50": 83,
+      "news": {
+        "recall20_known": 0.5677489177489178,
+        "recall50_known": 0.6705627705627706,
+        "topics_with_extra_known_useful": 3,
+        "topics_rescued_from_zero_known_useful": 0,
+        "extra_known_useful": 12,
+        "recall_n": 10
+      },
+      "analysis": {
+        "recall20_known": 0.5590398761130468,
+        "recall50_known": 0.6738934056007226,
+        "topics_with_extra_known_useful": 3,
+        "topics_rescued_from_zero_known_useful": 0,
+        "extra_known_useful": 21,
+        "recall_n": 9
+      }
+    },
+    "short_query": {
+      "returned50": 258,
+      "unjudged50": 92,
+      "news": {
+        "recall20_known": 0.7229437229437229,
+        "recall50_known": 0.7932900432900433,
+        "topics_with_extra_known_useful": 3,
+        "topics_rescued_from_zero_known_useful": 0,
+        "extra_known_useful": 7,
+        "recall_n": 10
+      },
+      "analysis": {
+        "recall20_known": 0.7519679958704348,
+        "recall50_known": 0.8477868112014454,
+        "topics_with_extra_known_useful": 3,
+        "topics_rescued_from_zero_known_useful": 0,
+        "extra_known_useful": 13,
+        "recall_n": 9
+      }
+    }
+  },
+  "topics": {
+    "titan": {
+      "query": {
+        "returned50": 18,
+        "unjudged50": 0,
+        "news": {
+          "known_relevant": 2,
+          "found20": 1,
+          "found50": 1,
+          "useful_tail": []
+        },
+        "analysis": {
+          "known_relevant": 2,
+          "found20": 1,
+          "found50": 1,
+          "useful_tail": []
+        }
+      },
+      "short_query": {
+        "returned50": 3,
+        "unjudged50": 0,
+        "news": {
+          "known_relevant": 2,
+          "found20": 0,
+          "found50": 0,
+          "useful_tail": []
+        },
+        "analysis": {
+          "known_relevant": 2,
+          "found20": 1,
+          "found50": 1,
+          "useful_tail": []
+        }
+      }
+    },
+    "deepseek": {
+      "query": {
+        "returned50": 50,
+        "unjudged50": 23,
+        "news": {
+          "known_relevant": 1,
+          "found20": 1,
+          "found50": 1,
+          "useful_tail": []
+        },
+        "analysis": {
+          "known_relevant": 1,
+          "found20": 1,
+          "found50": 1,
+          "useful_tail": []
+        }
+      },
+      "short_query": {
+        "returned50": 50,
+        "unjudged50": 26,
+        "news": {
+          "known_relevant": 1,
+          "found20": 1,
+          "found50": 1,
+          "useful_tail": []
+        },
+        "analysis": {
+          "known_relevant": 1,
+          "found20": 1,
+          "found50": 1,
+          "useful_tail": []
+        }
+      }
+    },
+    "chernobyl": {
+      "query": {
+        "returned50": 10,
+        "unjudged50": 0,
+        "news": {
+          "known_relevant": 6,
+          "found20": 4,
+          "found50": 4,
+          "useful_tail": []
+        },
+        "analysis": {
+          "known_relevant": 6,
+          "found20": 4,
+          "found50": 4,
+          "useful_tail": []
+        }
+      },
+      "short_query": {
+        "returned50": 13,
+        "unjudged50": 0,
+        "news": {
+          "known_relevant": 6,
+          "found20": 6,
+          "found50": 6,
+          "useful_tail": []
+        },
+        "analysis": {
+          "known_relevant": 6,
+          "found20": 5,
+          "found50": 5,
+          "useful_tail": []
+        }
+      }
+    },
+    "shenzhen": {
+      "query": {
+        "returned50": 50,
+        "unjudged50": 9,
+        "news": {
+          "known_relevant": 22,
+          "found20": 4,
+          "found50": 13,
+          "useful_tail": [
+            {
+              "article_id": 49619,
+              "rank": 21
+            },
+            {
+              "article_id": 49507,
+              "rank": 23
+            },
+            {
+              "article_id": 49470,
+              "rank": 26
+            },
+            {
+              "article_id": 49580,
+              "rank": 32
+            },
+            {
+              "article_id": 49466,
+              "rank": 38
+            },
+            {
+              "article_id": 49487,
+              "rank": 42
+            },
+            {
+              "article_id": 49559,
+              "rank": 45
+            },
+            {
+              "article_id": 49460,
+              "rank": 47
+            },
+            {
+              "article_id": 49599,
+              "rank": 49
+            }
+          ]
+        },
+        "analysis": {
+          "known_relevant": 41,
+          "found20": 13,
+          "found50": 30,
+          "useful_tail": [
+            {
+              "article_id": 49619,
+              "rank": 21
+            },
+            {
+              "article_id": 49507,
+              "rank": 23
+            },
+            {
+              "article_id": 49285,
+              "rank": 25
+            },
+            {
+              "article_id": 49470,
+              "rank": 26
+            },
+            {
+              "article_id": 49266,
+              "rank": 29
+            },
+            {
+              "article_id": 49226,
+              "rank": 30
+            },
+            {
+              "article_id": 49580,
+              "rank": 32
+            },
+            {
+              "article_id": 48110,
+              "rank": 34
+            },
+            {
+              "article_id": 48287,
+              "rank": 35
+            },
+            {
+              "article_id": 49466,
+              "rank": 38
+            },
+            {
+              "article_id": 48042,
+              "rank": 41
+            },
+            {
+              "article_id": 49487,
+              "rank": 42
+            },
+            {
+              "article_id": 48388,
+              "rank": 44
+            },
+            {
+              "article_id": 49559,
+              "rank": 45
+            },
+            {
+              "article_id": 49460,
+              "rank": 47
+            },
+            {
+              "article_id": 48759,
+              "rank": 48
+            },
+            {
+              "article_id": 49599,
+              "rank": 49
+            }
+          ]
+        }
+      },
+      "short_query": {
+        "returned50": 50,
+        "unjudged50": 16,
+        "news": {
+          "known_relevant": 22,
+          "found20": 4,
+          "found50": 9,
+          "useful_tail": [
+            {
+              "article_id": 49512,
+              "rank": 22
+            },
+            {
+              "article_id": 49487,
+              "rank": 33
+            },
+            {
+              "article_id": 49507,
+              "rank": 35
+            },
+            {
+              "article_id": 49559,
+              "rank": 36
+            },
+            {
+              "article_id": 49460,
+              "rank": 46
+            }
+          ]
+        },
+        "analysis": {
+          "known_relevant": 41,
+          "found20": 10,
+          "found50": 19,
+          "useful_tail": [
+            {
+              "article_id": 48984,
+              "rank": 23
+            },
+            {
+              "article_id": 49079,
+              "rank": 25
+            },
+            {
+              "article_id": 49404,
+              "rank": 31
+            },
+            {
+              "article_id": 49487,
+              "rank": 33
+            },
+            {
+              "article_id": 49507,
+              "rank": 35
+            },
+            {
+              "article_id": 49559,
+              "rank": 36
+            },
+            {
+              "article_id": 48666,
+              "rank": 40
+            },
+            {
+              "article_id": 49266,
+              "rank": 45
+            },
+            {
+              "article_id": 49460,
+              "rank": 46
+            }
+          ]
+        }
+      }
+    },
+    "sept11": {
+      "query": {
+        "returned50": 50,
+        "unjudged50": 21,
+        "news": {
+          "known_relevant": 3,
+          "found20": 2,
+          "found50": 3,
+          "useful_tail": [
+            {
+              "article_id": 20450,
+              "rank": 28
+            }
+          ]
+        },
+        "analysis": {
+          "known_relevant": 6,
+          "found20": 4,
+          "found50": 6,
+          "useful_tail": [
+            {
+              "article_id": 13546,
+              "rank": 22
+            },
+            {
+              "article_id": 20450,
+              "rank": 28
+            }
+          ]
+        }
+      },
+      "short_query": {
+        "returned50": 50,
+        "unjudged50": 23,
+        "news": {
+          "known_relevant": 3,
+          "found20": 2,
+          "found50": 3,
+          "useful_tail": [
+            {
+              "article_id": 20450,
+              "rank": 32
+            }
+          ]
+        },
+        "analysis": {
+          "known_relevant": 6,
+          "found20": 2,
+          "found50": 5,
+          "useful_tail": [
+            {
+              "article_id": 20450,
+              "rank": 32
+            },
+            {
+              "article_id": 13546,
+              "rank": 35
+            },
+            {
+              "article_id": 843,
+              "rank": 39
+            }
+          ]
+        }
+      }
+    },
+    "estonia": {
+      "query": {
+        "returned50": 50,
+        "unjudged50": 17,
+        "news": {
+          "known_relevant": 7,
+          "found20": 4,
+          "found50": 6,
+          "useful_tail": [
+            {
+              "article_id": 49239,
+              "rank": 32
+            },
+            {
+              "article_id": 49680,
+              "rank": 35
+            }
+          ]
+        },
+        "analysis": {
+          "known_relevant": 7,
+          "found20": 5,
+          "found50": 7,
+          "useful_tail": [
+            {
+              "article_id": 49239,
+              "rank": 32
+            },
+            {
+              "article_id": 49680,
+              "rank": 35
+            }
+          ]
+        }
+      },
+      "short_query": {
+        "returned50": 50,
+        "unjudged50": 21,
+        "news": {
+          "known_relevant": 7,
+          "found20": 5,
+          "found50": 6,
+          "useful_tail": [
+            {
+              "article_id": 49680,
+              "rank": 21
+            }
+          ]
+        },
+        "analysis": {
+          "known_relevant": 7,
+          "found20": 6,
+          "found50": 7,
+          "useful_tail": [
+            {
+              "article_id": 49680,
+              "rank": 21
+            }
+          ]
+        }
+      }
+    },
+    "bridge": {
+      "query": {
+        "returned50": 5,
+        "unjudged50": 0,
+        "news": {
+          "known_relevant": 11,
+          "found20": 1,
+          "found50": 1,
+          "useful_tail": []
+        },
+        "analysis": {
+          "known_relevant": 6,
+          "found20": 1,
+          "found50": 1,
+          "useful_tail": []
+        }
+      },
+      "short_query": {
+        "returned50": 31,
+        "unjudged50": 6,
+        "news": {
+          "known_relevant": 11,
+          "found20": 11,
+          "found50": 11,
+          "useful_tail": []
+        },
+        "analysis": {
+          "known_relevant": 6,
+          "found20": 6,
+          "found50": 6,
+          "useful_tail": []
+        }
+      }
+    },
+    "blackout": {
+      "query": {
+        "returned50": 38,
+        "unjudged50": 13,
+        "news": {
+          "known_relevant": 3,
+          "found20": 0,
+          "found50": 0,
+          "useful_tail": []
+        },
+        "analysis": {
+          "known_relevant": 1,
+          "found20": 0,
+          "found50": 0,
+          "useful_tail": []
+        }
+      },
+      "short_query": {
+        "returned50": 2,
+        "unjudged50": 0,
+        "news": {
+          "known_relevant": 3,
+          "found20": 2,
+          "found50": 2,
+          "useful_tail": []
+        },
+        "analysis": {
+          "known_relevant": 1,
+          "found20": 1,
+          "found50": 1,
+          "useful_tail": []
+        }
+      }
+    },
+    "starship": {
+      "query": {
+        "returned50": 4,
+        "unjudged50": 0,
+        "news": {
+          "known_relevant": 1,
+          "found20": 1,
+          "found50": 1,
+          "useful_tail": []
+        },
+        "analysis": {
+          "known_relevant": 0,
+          "found20": 0,
+          "found50": 0,
+          "useful_tail": []
+        }
+      },
+      "short_query": {
+        "returned50": 3,
+        "unjudged50": 0,
+        "news": {
+          "known_relevant": 1,
+          "found20": 1,
+          "found50": 1,
+          "useful_tail": []
+        },
+        "analysis": {
+          "known_relevant": 0,
+          "found20": 0,
+          "found50": 0,
+          "useful_tail": []
+        }
+      }
+    },
+    "eurovision": {
+      "query": {
+        "returned50": 2,
+        "unjudged50": 0,
+        "news": {
+          "known_relevant": 2,
+          "found20": 2,
+          "found50": 2,
+          "useful_tail": []
+        },
+        "analysis": {
+          "known_relevant": 2,
+          "found20": 2,
+          "found50": 2,
+          "useful_tail": []
+        }
+      },
+      "short_query": {
+        "returned50": 6,
+        "unjudged50": 0,
+        "news": {
+          "known_relevant": 2,
+          "found20": 2,
+          "found50": 2,
+          "useful_tail": []
+        },
+        "analysis": {
+          "known_relevant": 2,
+          "found20": 2,
+          "found50": 2,
+          "useful_tail": []
+        }
+      }
+    }
+  }
+}

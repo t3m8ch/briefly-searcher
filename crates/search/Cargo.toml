@@ -8,3 +8,9 @@ publish.workspace = true
 anyhow.workspace = true
 chrono.workspace = true
 tantivy.workspace = true
+rs-morphy4 = "0.1.3"
+
+[dev-dependencies]
+serde_json.workspace = true
+libloading = "0.9"
+rayon = "1"

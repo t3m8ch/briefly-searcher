@@ -1,0 +1,177 @@
+{"query_id": "deepseek", "article_id": 1370, "ranks": {"content60": 32, "grouped": 32, "same_synset": 32, "one_pos_hop": 32}}
+{"query_id": "deepseek", "article_id": 2207, "ranks": {"content60": 29, "grouped": 29, "same_synset": 29, "one_pos_hop": 29}}
+{"query_id": "deepseek", "article_id": 7924, "ranks": {"content60": 21, "grouped": 21, "same_synset": 21, "one_pos_hop": 21}}
+{"query_id": "deepseek", "article_id": 10982, "ranks": {"content60": 25, "grouped": 25, "same_synset": 25, "one_pos_hop": 25}}
+{"query_id": "deepseek", "article_id": 13705, "ranks": {"content60": 39, "grouped": 39, "same_synset": 39, "one_pos_hop": 39}}
+{"query_id": "deepseek", "article_id": 16130, "ranks": {"content60": 43, "grouped": 43, "same_synset": 43, "one_pos_hop": 43}}
+{"query_id": "deepseek", "article_id": 17321, "ranks": {"content60": 30, "grouped": 30, "same_synset": 30, "one_pos_hop": 30}}
+{"query_id": "deepseek", "article_id": 19247, "ranks": {"content60": 49, "grouped": 49, "same_synset": 49, "one_pos_hop": 49}}
+{"query_id": "deepseek", "article_id": 21669, "ranks": {"content60": 42, "grouped": 42, "same_synset": 42, "one_pos_hop": 42}}
+{"query_id": "deepseek", "article_id": 22638, "ranks": {"content60": 41, "grouped": 41, "same_synset": 41, "one_pos_hop": 41}}
+{"query_id": "deepseek", "article_id": 24032, "ranks": {"content60": 24, "grouped": 24, "same_synset": 24, "one_pos_hop": 24}}
+{"query_id": "deepseek", "article_id": 24101, "ranks": {"content60": 40, "grouped": 40, "same_synset": 40, "one_pos_hop": 40}}
+{"query_id": "deepseek", "article_id": 24269, "ranks": {"content60": 37, "grouped": 37, "same_synset": 37, "one_pos_hop": 37}}
+{"query_id": "deepseek", "article_id": 24888, "ranks": {"content60": 44, "grouped": 44, "same_synset": 44, "one_pos_hop": 44}}
+{"query_id": "deepseek", "article_id": 25707, "ranks": {"content60": 50, "grouped": 50, "same_synset": 50, "one_pos_hop": 50}}
+{"query_id": "deepseek", "article_id": 26314, "ranks": {"content60": 36, "grouped": 36, "same_synset": 36, "one_pos_hop": 36}}
+{"query_id": "deepseek", "article_id": 26363, "ranks": {"content60": 26, "grouped": 26, "same_synset": 26, "one_pos_hop": 26}}
+{"query_id": "deepseek", "article_id": 27023, "ranks": {"content60": 47, "grouped": 47, "same_synset": 47, "one_pos_hop": 47}}
+{"query_id": "deepseek", "article_id": 27983, "ranks": {"content60": 45, "grouped": 45, "same_synset": 45, "one_pos_hop": 45}}
+{"query_id": "deepseek", "article_id": 28070, "ranks": {"content60": 46, "grouped": 46, "same_synset": 46, "one_pos_hop": 46}}
+{"query_id": "deepseek", "article_id": 28633, "ranks": {"content60": 35, "grouped": 35, "same_synset": 35, "one_pos_hop": 35}}
+{"query_id": "deepseek", "article_id": 29604, "ranks": {"content60": 38, "grouped": 38, "same_synset": 38, "one_pos_hop": 38}}
+{"query_id": "deepseek", "article_id": 31126, "ranks": {"content60": 31, "grouped": 31, "same_synset": 31, "one_pos_hop": 31}}
+{"query_id": "chernobyl", "article_id": 688, "ranks": {"grouped": 16, "same_synset": 19, "one_pos_hop": 21}}
+{"query_id": "chernobyl", "article_id": 4954, "ranks": {"grouped": 44, "same_synset": 49}}
+{"query_id": "chernobyl", "article_id": 8378, "ranks": {"grouped": 24, "same_synset": 27, "one_pos_hop": 29}}
+{"query_id": "chernobyl", "article_id": 9340, "ranks": {"grouped": 45, "same_synset": 50}}
+{"query_id": "chernobyl", "article_id": 10085, "ranks": {"grouped": 42, "same_synset": 47, "one_pos_hop": 49}}
+{"query_id": "chernobyl", "article_id": 10334, "ranks": {"grouped": 49}}
+{"query_id": "chernobyl", "article_id": 10437, "ranks": {"grouped": 22, "same_synset": 25, "one_pos_hop": 27}}
+{"query_id": "chernobyl", "article_id": 11775, "ranks": {"grouped": 48}}
+{"query_id": "chernobyl", "article_id": 11836, "ranks": {"grouped": 27, "same_synset": 31, "one_pos_hop": 33}}
+{"query_id": "chernobyl", "article_id": 13490, "ranks": {"grouped": 15, "same_synset": 18, "one_pos_hop": 20}}
+{"query_id": "chernobyl", "article_id": 13700, "ranks": {"grouped": 30, "same_synset": 34, "one_pos_hop": 36}}
+{"query_id": "chernobyl", "article_id": 17540, "ranks": {"grouped": 36, "same_synset": 40, "one_pos_hop": 42}}
+{"query_id": "chernobyl", "article_id": 18195, "ranks": {"grouped": 34, "same_synset": 38, "one_pos_hop": 40}}
+{"query_id": "chernobyl", "article_id": 19815, "ranks": {"grouped": 26, "same_synset": 30, "one_pos_hop": 32}}
+{"query_id": "chernobyl", "article_id": 23938, "ranks": {"grouped": 47}}
+{"query_id": "chernobyl", "article_id": 26003, "ranks": {"grouped": 35, "same_synset": 39, "one_pos_hop": 41}}
+{"query_id": "chernobyl", "article_id": 29482, "ranks": {"grouped": 40, "same_synset": 45, "one_pos_hop": 47}}
+{"query_id": "chernobyl", "article_id": 32070, "ranks": {"grouped": 46}}
+{"query_id": "chernobyl", "article_id": 34729, "ranks": {"grouped": 17, "same_synset": 20, "one_pos_hop": 22}}
+{"query_id": "chernobyl", "article_id": 37376, "ranks": {"grouped": 39, "same_synset": 44, "one_pos_hop": 46}}
+{"query_id": "chernobyl", "article_id": 38263, "ranks": {"grouped": 21, "same_synset": 24, "one_pos_hop": 26}}
+{"query_id": "chernobyl", "article_id": 40260, "ranks": {"grouped": 18, "same_synset": 21, "one_pos_hop": 23}}
+{"query_id": "chernobyl", "article_id": 40315, "ranks": {"grouped": 28, "same_synset": 32, "one_pos_hop": 34}}
+{"query_id": "chernobyl", "article_id": 41319, "ranks": {"grouped": 32, "same_synset": 36, "one_pos_hop": 38}}
+{"query_id": "chernobyl", "article_id": 41380, "ranks": {"grouped": 41, "same_synset": 46, "one_pos_hop": 48}}
+{"query_id": "chernobyl", "article_id": 41658, "ranks": {"grouped": 29, "same_synset": 33, "one_pos_hop": 35}}
+{"query_id": "chernobyl", "article_id": 43146, "ranks": {"grouped": 37, "same_synset": 41, "one_pos_hop": 43}}
+{"query_id": "chernobyl", "article_id": 44296, "ranks": {"grouped": 25, "same_synset": 29, "one_pos_hop": 31}}
+{"query_id": "chernobyl", "article_id": 45869, "ranks": {"grouped": 50}}
+{"query_id": "chernobyl", "article_id": 46470, "ranks": {"grouped": 33, "same_synset": 37, "one_pos_hop": 39}}
+{"query_id": "chernobyl", "article_id": 46690, "ranks": {"grouped": 23, "same_synset": 26, "one_pos_hop": 28}}
+{"query_id": "chernobyl", "article_id": 46951, "ranks": {"grouped": 20, "same_synset": 23, "one_pos_hop": 25}}
+{"query_id": "chernobyl", "article_id": 47184, "ranks": {"grouped": 43, "same_synset": 48, "one_pos_hop": 50}}
+{"query_id": "chernobyl", "article_id": 47437, "ranks": {"grouped": 38, "same_synset": 42, "one_pos_hop": 44}}
+{"query_id": "chernobyl", "article_id": 47952, "ranks": {"grouped": 19, "same_synset": 22, "one_pos_hop": 24}}
+{"query_id": "shenzhen", "article_id": 46582, "ranks": {"content60": 50, "grouped": 50, "same_synset": 50, "one_pos_hop": 50}}
+{"query_id": "shenzhen", "article_id": 48206, "ranks": {"content60": 36, "grouped": 36, "same_synset": 36, "one_pos_hop": 36}}
+{"query_id": "shenzhen", "article_id": 49206, "ranks": {"content60": 33, "grouped": 33, "same_synset": 33, "one_pos_hop": 33}}
+{"query_id": "shenzhen", "article_id": 49281, "ranks": {"content60": 40, "grouped": 40, "same_synset": 40, "one_pos_hop": 40}}
+{"query_id": "shenzhen", "article_id": 49297, "ranks": {"content60": 24, "grouped": 24, "same_synset": 24, "one_pos_hop": 24}}
+{"query_id": "shenzhen", "article_id": 49319, "ranks": {"content60": 39, "grouped": 39, "same_synset": 39, "one_pos_hop": 39}}
+{"query_id": "shenzhen", "article_id": 49389, "ranks": {"content60": 46, "grouped": 46, "same_synset": 46, "one_pos_hop": 46}}
+{"query_id": "shenzhen", "article_id": 49401, "ranks": {"content60": 37, "grouped": 37, "same_synset": 37, "one_pos_hop": 37}}
+{"query_id": "shenzhen", "article_id": 49483, "ranks": {"content60": 43, "grouped": 43, "same_synset": 43, "one_pos_hop": 43}}
+{"query_id": "sept11", "article_id": 2204, "ranks": {"content60": 50, "grouped": 50}}
+{"query_id": "sept11", "article_id": 8592, "ranks": {"one_pos_hop": 46}}
+{"query_id": "sept11", "article_id": 8807, "ranks": {"content60": 44, "grouped": 44}}
+{"query_id": "sept11", "article_id": 8962, "ranks": {"content60": 33, "grouped": 33, "same_synset": 39, "one_pos_hop": 39}}
+{"query_id": "sept11", "article_id": 9962, "ranks": {"same_synset": 22, "one_pos_hop": 23}}
+{"query_id": "sept11", "article_id": 10247, "ranks": {"same_synset": 40, "one_pos_hop": 40}}
+{"query_id": "sept11", "article_id": 11971, "ranks": {"content60": 46, "grouped": 46}}
+{"query_id": "sept11", "article_id": 12240, "ranks": {"content60": 48, "grouped": 48}}
+{"query_id": "sept11", "article_id": 12661, "ranks": {"content60": 21, "grouped": 21, "same_synset": 23, "one_pos_hop": 24}}
+{"query_id": "sept11", "article_id": 12789, "ranks": {"content60": 43, "grouped": 43}}
+{"query_id": "sept11", "article_id": 13137, "ranks": {"same_synset": 12, "one_pos_hop": 12}}
+{"query_id": "sept11", "article_id": 13913, "ranks": {"same_synset": 30, "one_pos_hop": 30}}
+{"query_id": "sept11", "article_id": 14299, "ranks": {"content60": 40, "grouped": 40, "same_synset": 50}}
+{"query_id": "sept11", "article_id": 19339, "ranks": {"content60": 39, "grouped": 39, "same_synset": 48, "one_pos_hop": 49}}
+{"query_id": "sept11", "article_id": 19841, "ranks": {"same_synset": 34, "one_pos_hop": 34}}
+{"query_id": "sept11", "article_id": 19883, "ranks": {"content60": 31, "grouped": 31, "same_synset": 37, "one_pos_hop": 37}}
+{"query_id": "sept11", "article_id": 19966, "ranks": {"same_synset": 28, "one_pos_hop": 29}}
+{"query_id": "sept11", "article_id": 19980, "ranks": {"content60": 35, "grouped": 35, "same_synset": 43, "one_pos_hop": 43}}
+{"query_id": "sept11", "article_id": 20170, "ranks": {"content60": 45, "grouped": 45, "same_synset": 42, "one_pos_hop": 42}}
+{"query_id": "sept11", "article_id": 20176, "ranks": {"content60": 27, "grouped": 27, "same_synset": 31, "one_pos_hop": 31}}
+{"query_id": "sept11", "article_id": 20182, "ranks": {"content60": 37, "grouped": 37, "same_synset": 45, "one_pos_hop": 45}}
+{"query_id": "sept11", "article_id": 20283, "ranks": {"content60": 47, "grouped": 47}}
+{"query_id": "sept11", "article_id": 24113, "ranks": {"same_synset": 47, "one_pos_hop": 48}}
+{"query_id": "sept11", "article_id": 27314, "ranks": {"content60": 49, "grouped": 49}}
+{"query_id": "sept11", "article_id": 41986, "ranks": {"content60": 38, "grouped": 38, "same_synset": 46, "one_pos_hop": 47}}
+{"query_id": "sept11", "article_id": 42574, "ranks": {"content60": 42, "grouped": 42}}
+{"query_id": "sept11", "article_id": 43119, "ranks": {"same_synset": 49, "one_pos_hop": 50}}
+{"query_id": "sept11", "article_id": 44277, "ranks": {"same_synset": 33, "one_pos_hop": 33}}
+{"query_id": "sept11", "article_id": 46826, "ranks": {"content60": 41, "grouped": 41}}
+{"query_id": "sept11", "article_id": 47954, "ranks": {"content60": 29, "grouped": 29, "same_synset": 35, "one_pos_hop": 35}}
+{"query_id": "sept11", "article_id": 48144, "ranks": {"content60": 25, "grouped": 25, "same_synset": 27, "one_pos_hop": 28}}
+{"query_id": "estonia", "article_id": 379, "ranks": {"content60": 40, "grouped": 40, "same_synset": 44, "one_pos_hop": 49}}
+{"query_id": "estonia", "article_id": 4005, "ranks": {"one_pos_hop": 30}}
+{"query_id": "estonia", "article_id": 4634, "ranks": {"content60": 33, "grouped": 33, "same_synset": 38, "one_pos_hop": 44}}
+{"query_id": "estonia", "article_id": 5902, "ranks": {"content60": 41, "grouped": 41, "same_synset": 46}}
+{"query_id": "estonia", "article_id": 15006, "ranks": {"content60": 50, "grouped": 50}}
+{"query_id": "estonia", "article_id": 17842, "ranks": {"same_synset": 33, "one_pos_hop": 38}}
+{"query_id": "estonia", "article_id": 18283, "ranks": {"content60": 23, "grouped": 23, "same_synset": 26, "one_pos_hop": 31}}
+{"query_id": "estonia", "article_id": 18773, "ranks": {"content60": 28, "grouped": 28, "same_synset": 23, "one_pos_hop": 25}}
+{"query_id": "estonia", "article_id": 19599, "ranks": {"content60": 45, "grouped": 45, "same_synset": 45, "one_pos_hop": 50}}
+{"query_id": "estonia", "article_id": 23454, "ranks": {"content60": 44, "grouped": 44, "same_synset": 49}}
+{"query_id": "estonia", "article_id": 30026, "ranks": {"content60": 26, "grouped": 26, "same_synset": 29, "one_pos_hop": 33}}
+{"query_id": "estonia", "article_id": 30509, "ranks": {"one_pos_hop": 23}}
+{"query_id": "estonia", "article_id": 32141, "ranks": {"one_pos_hop": 34}}
+{"query_id": "estonia", "article_id": 35395, "ranks": {"content60": 47, "grouped": 47}}
+{"query_id": "estonia", "article_id": 35672, "ranks": {"content60": 46, "grouped": 46, "same_synset": 50, "one_pos_hop": 42}}
+{"query_id": "estonia", "article_id": 37000, "ranks": {"content60": 27, "grouped": 27, "same_synset": 30, "one_pos_hop": 35}}
+{"query_id": "estonia", "article_id": 38366, "ranks": {"content60": 24, "grouped": 24, "same_synset": 27, "one_pos_hop": 32}}
+{"query_id": "estonia", "article_id": 42950, "ranks": {"content60": 42, "grouped": 42, "same_synset": 47}}
+{"query_id": "estonia", "article_id": 42977, "ranks": {"same_synset": 37, "one_pos_hop": 43}}
+{"query_id": "estonia", "article_id": 43051, "ranks": {"content60": 48, "grouped": 48, "same_synset": 28, "one_pos_hop": 18}}
+{"query_id": "estonia", "article_id": 43636, "ranks": {"one_pos_hop": 27}}
+{"query_id": "estonia", "article_id": 44051, "ranks": {"same_synset": 35, "one_pos_hop": 40}}
+{"query_id": "estonia", "article_id": 48353, "ranks": {"content60": 43, "grouped": 43, "same_synset": 48}}
+{"query_id": "estonia", "article_id": 49984, "ranks": {"content60": 30, "grouped": 30, "same_synset": 32, "one_pos_hop": 37}}
+{"query_id": "blackout", "article_id": 1265, "ranks": {"grouped": 17, "same_synset": 18, "one_pos_hop": 20}}
+{"query_id": "blackout", "article_id": 2080, "ranks": {"grouped": 37, "same_synset": 39, "one_pos_hop": 42}}
+{"query_id": "blackout", "article_id": 2115, "ranks": {"grouped": 44, "same_synset": 46, "one_pos_hop": 48}}
+{"query_id": "blackout", "article_id": 2296, "ranks": {"grouped": 12, "same_synset": 13, "one_pos_hop": 16}}
+{"query_id": "blackout", "article_id": 2341, "ranks": {"grouped": 34, "same_synset": 36, "one_pos_hop": 38}}
+{"query_id": "blackout", "article_id": 3258, "ranks": {"one_pos_hop": 41}}
+{"query_id": "blackout", "article_id": 3763, "ranks": {"grouped": 11, "same_synset": 12, "one_pos_hop": 15}}
+{"query_id": "blackout", "article_id": 5430, "ranks": {"content60": 35}}
+{"query_id": "blackout", "article_id": 5540, "ranks": {"grouped": 45, "same_synset": 47, "one_pos_hop": 49}}
+{"query_id": "blackout", "article_id": 6296, "ranks": {"grouped": 27, "same_synset": 29, "one_pos_hop": 31}}
+{"query_id": "blackout", "article_id": 8170, "ranks": {"grouped": 46, "same_synset": 48, "one_pos_hop": 50}}
+{"query_id": "blackout", "article_id": 8335, "ranks": {"grouped": 18, "same_synset": 19, "one_pos_hop": 21}}
+{"query_id": "blackout", "article_id": 8705, "ranks": {"grouped": 38, "same_synset": 40, "one_pos_hop": 43}}
+{"query_id": "blackout", "article_id": 9309, "ranks": {"grouped": 28, "same_synset": 30, "one_pos_hop": 32}}
+{"query_id": "blackout", "article_id": 9433, "ranks": {"grouped": 9, "same_synset": 10, "one_pos_hop": 13}}
+{"query_id": "blackout", "article_id": 9448, "ranks": {"grouped": 40, "same_synset": 42, "one_pos_hop": 45}}
+{"query_id": "blackout", "article_id": 9456, "ranks": {"content60": 22}}
+{"query_id": "blackout", "article_id": 10420, "ranks": {"grouped": 24, "same_synset": 26, "one_pos_hop": 28}}
+{"query_id": "blackout", "article_id": 10700, "ranks": {"grouped": 29, "same_synset": 31, "one_pos_hop": 33}}
+{"query_id": "blackout", "article_id": 10835, "ranks": {"grouped": 49}}
+{"query_id": "blackout", "article_id": 10865, "ranks": {"grouped": 35, "same_synset": 37, "one_pos_hop": 39}}
+{"query_id": "blackout", "article_id": 11129, "ranks": {"grouped": 15, "same_synset": 16, "one_pos_hop": 19}}
+{"query_id": "blackout", "article_id": 11402, "ranks": {"grouped": 41, "same_synset": 43, "one_pos_hop": 46}}
+{"query_id": "blackout", "article_id": 11884, "ranks": {"grouped": 31, "same_synset": 33, "one_pos_hop": 35}}
+{"query_id": "blackout", "article_id": 11926, "ranks": {"same_synset": 9, "one_pos_hop": 12}}
+{"query_id": "blackout", "article_id": 13479, "ranks": {"grouped": 50}}
+{"query_id": "blackout", "article_id": 13658, "ranks": {"same_synset": 20, "one_pos_hop": 22}}
+{"query_id": "blackout", "article_id": 14033, "ranks": {"grouped": 39, "same_synset": 41, "one_pos_hop": 44}}
+{"query_id": "blackout", "article_id": 14073, "ranks": {"grouped": 23, "same_synset": 25, "one_pos_hop": 27}}
+{"query_id": "blackout", "article_id": 14316, "ranks": {"grouped": 26, "same_synset": 28, "one_pos_hop": 30}}
+{"query_id": "blackout", "article_id": 14431, "ranks": {"grouped": 19, "same_synset": 21, "one_pos_hop": 23}}
+{"query_id": "blackout", "article_id": 14636, "ranks": {"grouped": 47, "same_synset": 49}}
+{"query_id": "blackout", "article_id": 15184, "ranks": {"grouped": 13, "same_synset": 14, "one_pos_hop": 17}}
+{"query_id": "blackout", "article_id": 15481, "ranks": {"content60": 32}}
+{"query_id": "blackout", "article_id": 15558, "ranks": {"grouped": 32, "same_synset": 34, "one_pos_hop": 36}}
+{"query_id": "blackout", "article_id": 18340, "ranks": {"grouped": 21, "same_synset": 23, "one_pos_hop": 25}}
+{"query_id": "blackout", "article_id": 18366, "ranks": {"grouped": 48, "same_synset": 50}}
+{"query_id": "blackout", "article_id": 18445, "ranks": {"grouped": 22, "same_synset": 24, "one_pos_hop": 26}}
+{"query_id": "blackout", "article_id": 19838, "ranks": {"grouped": 20, "same_synset": 22, "one_pos_hop": 24}}
+{"query_id": "blackout", "article_id": 20912, "ranks": {"content60": 28}}
+{"query_id": "blackout", "article_id": 22161, "ranks": {"grouped": 14, "same_synset": 15, "one_pos_hop": 18}}
+{"query_id": "blackout", "article_id": 22325, "ranks": {"grouped": 10, "same_synset": 11, "one_pos_hop": 14}}
+{"query_id": "blackout", "article_id": 22748, "ranks": {"grouped": 25, "same_synset": 27, "one_pos_hop": 29}}
+{"query_id": "blackout", "article_id": 24273, "ranks": {"content60": 23}}
+{"query_id": "blackout", "article_id": 24450, "ranks": {"grouped": 42, "same_synset": 44, "one_pos_hop": 47}}
+{"query_id": "blackout", "article_id": 25621, "ranks": {"content60": 27}}
+{"query_id": "blackout", "article_id": 26445, "ranks": {"grouped": 33, "same_synset": 35, "one_pos_hop": 37}}
+{"query_id": "blackout", "article_id": 27368, "ranks": {"content60": 30}}
+{"query_id": "blackout", "article_id": 30758, "ranks": {"content60": 34}}
+{"query_id": "blackout", "article_id": 32076, "ranks": {"content60": 36}}
+{"query_id": "blackout", "article_id": 32321, "ranks": {"content60": 31}}
+{"query_id": "blackout", "article_id": 32623, "ranks": {"grouped": 30, "same_synset": 32, "one_pos_hop": 34}}
+{"query_id": "blackout", "article_id": 33542, "ranks": {"content60": 26}}
+{"query_id": "blackout", "article_id": 34148, "ranks": {"content60": 38}}
+{"query_id": "blackout", "article_id": 34208, "ranks": {"content60": 25}}

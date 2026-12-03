@@ -1,0 +1,108 @@
+{
+  "judged_pairs": 374,
+  "unjudged_pairs": 0,
+  "overall": {
+    "baseline": {
+      "query": {
+        "empty": 8,
+        "returned": 2,
+        "news": {
+          "ndcg@10": 0.022840893273133798,
+          "recall@20": 0.0,
+          "ndcg_n": 10,
+          "recall_n": 10
+        },
+        "analysis": {
+          "ndcg@10": 0.01863809314100957,
+          "recall@20": 0.0,
+          "ndcg_n": 10,
+          "recall_n": 9
+        }
+      },
+      "short_query": {
+        "empty": 4,
+        "returned": 40,
+        "news": {
+          "ndcg@10": 0.2665106449573814,
+          "recall@20": 0.15216450216450217,
+          "ndcg_n": 10,
+          "recall_n": 10
+        },
+        "analysis": {
+          "ndcg@10": 0.3088791010738155,
+          "recall@20": 0.23994708994708994,
+          "ndcg_n": 10,
+          "recall_n": 9
+        }
+      }
+    },
+    "snowball": {
+      "query": {
+        "empty": 8,
+        "returned": 13,
+        "news": {
+          "ndcg@10": 0.09359133587526156,
+          "recall@20": 0.03787878787878788,
+          "ndcg_n": 10,
+          "recall_n": 10
+        },
+        "analysis": {
+          "ndcg@10": 0.10426171967198782,
+          "recall@20": 0.02962962962962963,
+          "ndcg_n": 10,
+          "recall_n": 9
+        }
+      },
+      "short_query": {
+        "empty": 1,
+        "returned": 85,
+        "news": {
+          "ndcg@10": 0.5870432966686926,
+          "recall@20": 0.5489177489177489,
+          "ndcg_n": 10,
+          "recall_n": 10
+        },
+        "analysis": {
+          "ndcg@10": 0.6188808780231213,
+          "recall@20": 0.6653439153439153,
+          "ndcg_n": 10,
+          "recall_n": 9
+        }
+      }
+    },
+    "rs-morphy4": {
+      "query": {
+        "empty": 8,
+        "returned": 8,
+        "news": {
+          "ndcg@10": 0.06945075054760463,
+          "recall@20": 0.03333333333333333,
+          "ndcg_n": 10,
+          "recall_n": 10
+        },
+        "analysis": {
+          "ndcg@10": 0.07865710415692606,
+          "recall@20": 0.024074074074074074,
+          "ndcg_n": 10,
+          "recall_n": 9
+        }
+      },
+      "short_query": {
+        "empty": 1,
+        "returned": 85,
+        "news": {
+          "ndcg@10": 0.5800327166365378,
+          "recall@20": 0.5443722943722944,
+          "ndcg_n": 10,
+          "recall_n": 10
+        },
+        "analysis": {
+          "ndcg@10": 0.6163815250496478,
+          "recall@20": 0.6653439153439153,
+          "ndcg_n": 10,
+          "recall_n": 9
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,562 @@
+{
+  "judged_pairs": 407,
+  "unjudged_pairs": 261,
+  "unjudged_added_by_fusion": 178,
+  "limit": 50,
+  "rrf_k": 60,
+  "overall": {
+    "original": {
+      "returned": 277,
+      "empty": 0,
+      "unjudged": 83,
+      "news": {
+        "ndcg@10": 0.6383247034151259,
+        "ndcg@10_n": 10,
+        "recall@50": 0.6705627705627706,
+        "recall@50_n": 10
+      },
+      "analysis": {
+        "ndcg@10": 0.6736102369140238,
+        "ndcg@10_n": 10,
+        "recall@50": 0.6738934056007226,
+        "recall@50_n": 9
+      }
+    },
+    "rewrite": {
+      "returned": 339,
+      "empty": 0,
+      "unjudged": 267,
+      "news": {
+        "ndcg@10": 0.2947724559306763,
+        "ndcg@10_n": 10,
+        "recall@50": 0.3281385281385281,
+        "recall@50_n": 10
+      },
+      "analysis": {
+        "ndcg@10": 0.2950770701307265,
+        "ndcg@10_n": 10,
+        "recall@50": 0.37037037037037035,
+        "recall@50_n": 9
+      }
+    },
+    "combined": {
+      "returned": 381,
+      "empty": 0,
+      "unjudged": 209,
+      "news": {
+        "ndcg@10": 0.523453481033283,
+        "ndcg@10_n": 10,
+        "recall@50": 0.6478354978354979,
+        "recall@50_n": 10
+      },
+      "analysis": {
+        "ndcg@10": 0.531706046524213,
+        "ndcg@10_n": 10,
+        "recall@50": 0.6359530261969286,
+        "recall@50_n": 9
+      }
+    }
+  },
+  "topics": {
+    "titan": {
+      "original": {
+        "returned": 18,
+        "unjudged": 0,
+        "news": {
+          "ndcg@10": 0.6135007804695353,
+          "recall@50": 0.5,
+          "known_relevant_found": 1,
+          "known_relevant_total": 2
+        },
+        "analysis": {
+          "ndcg@10": 0.777747077360283,
+          "recall@50": 0.5,
+          "known_relevant_found": 1,
+          "known_relevant_total": 2
+        }
+      },
+      "rewrite": {
+        "returned": 13,
+        "unjudged": 0,
+        "news": {
+          "ndcg@10": 0.0,
+          "recall@50": 0.0,
+          "known_relevant_found": 0,
+          "known_relevant_total": 2
+        },
+        "analysis": {
+          "ndcg@10": 0.0,
+          "recall@50": 0.0,
+          "known_relevant_found": 0,
+          "known_relevant_total": 2
+        }
+      },
+      "combined": {
+        "returned": 18,
+        "unjudged": 0,
+        "news": {
+          "ndcg@10": 0.0,
+          "recall@50": 0.5,
+          "known_relevant_found": 1,
+          "known_relevant_total": 2
+        },
+        "analysis": {
+          "ndcg@10": 0.0,
+          "recall@50": 0.5,
+          "known_relevant_found": 1,
+          "known_relevant_total": 2
+        }
+      }
+    },
+    "deepseek": {
+      "original": {
+        "returned": 50,
+        "unjudged": 23,
+        "news": {
+          "ndcg@10": 0.8069208464393397,
+          "recall@50": 1.0,
+          "known_relevant_found": 1,
+          "known_relevant_total": 1
+        },
+        "analysis": {
+          "ndcg@10": 0.8069208464393397,
+          "recall@50": 1.0,
+          "known_relevant_found": 1,
+          "known_relevant_total": 1
+        }
+      },
+      "rewrite": {
+        "returned": 41,
+        "unjudged": 35,
+        "news": {
+          "ndcg@10": 0.8472668887613066,
+          "recall@50": 1.0,
+          "known_relevant_found": 1,
+          "known_relevant_total": 1
+        },
+        "analysis": {
+          "ndcg@10": 0.8472668887613066,
+          "recall@50": 1.0,
+          "known_relevant_found": 1,
+          "known_relevant_total": 1
+        }
+      },
+      "combined": {
+        "returned": 50,
+        "unjudged": 26,
+        "news": {
+          "ndcg@10": 0.8025953174147523,
+          "recall@50": 1.0,
+          "known_relevant_found": 1,
+          "known_relevant_total": 1
+        },
+        "analysis": {
+          "ndcg@10": 0.8025953174147523,
+          "recall@50": 1.0,
+          "known_relevant_found": 1,
+          "known_relevant_total": 1
+        }
+      }
+    },
+    "chernobyl": {
+      "original": {
+        "returned": 10,
+        "unjudged": 0,
+        "news": {
+          "ndcg@10": 0.826310112782966,
+          "recall@50": 0.6666666666666666,
+          "known_relevant_found": 4,
+          "known_relevant_total": 6
+        },
+        "analysis": {
+          "ndcg@10": 0.8591648218540332,
+          "recall@50": 0.6666666666666666,
+          "known_relevant_found": 4,
+          "known_relevant_total": 6
+        }
+      },
+      "rewrite": {
+        "returned": 6,
+        "unjudged": 3,
+        "news": {
+          "ndcg@10": 0.14336649757059633,
+          "recall@50": 0.0,
+          "known_relevant_found": 0,
+          "known_relevant_total": 6
+        },
+        "analysis": {
+          "ndcg@10": 0.2747077951951675,
+          "recall@50": 0.16666666666666666,
+          "known_relevant_found": 1,
+          "known_relevant_total": 6
+        }
+      },
+      "combined": {
+        "returned": 14,
+        "unjudged": 3,
+        "news": {
+          "ndcg@10": 0.5559340966261134,
+          "recall@50": 0.6666666666666666,
+          "known_relevant_found": 4,
+          "known_relevant_total": 6
+        },
+        "analysis": {
+          "ndcg@10": 0.6594924905394514,
+          "recall@50": 0.6666666666666666,
+          "known_relevant_found": 4,
+          "known_relevant_total": 6
+        }
+      }
+    },
+    "shenzhen": {
+      "original": {
+        "returned": 50,
+        "unjudged": 9,
+        "news": {
+          "ndcg@10": 0.41361507154473,
+          "recall@50": 0.5909090909090909,
+          "known_relevant_found": 13,
+          "known_relevant_total": 22
+        },
+        "analysis": {
+          "ndcg@10": 0.539480732949093,
+          "recall@50": 0.7317073170731707,
+          "known_relevant_found": 30,
+          "known_relevant_total": 41
+        }
+      },
+      "rewrite": {
+        "returned": 50,
+        "unjudged": 49,
+        "news": {
+          "ndcg@10": 0.0,
+          "recall@50": 0.0,
+          "known_relevant_found": 0,
+          "known_relevant_total": 22
+        },
+        "analysis": {
+          "ndcg@10": 0.0,
+          "recall@50": 0.0,
+          "known_relevant_found": 0,
+          "known_relevant_total": 41
+        }
+      },
+      "combined": {
+        "returned": 50,
+        "unjudged": 26,
+        "news": {
+          "ndcg@10": 0.22432400224434393,
+          "recall@50": 0.2727272727272727,
+          "known_relevant_found": 6,
+          "known_relevant_total": 22
+        },
+        "analysis": {
+          "ndcg@10": 0.3478478672768639,
+          "recall@50": 0.3902439024390244,
+          "known_relevant_found": 16,
+          "known_relevant_total": 41
+        }
+      }
+    },
+    "sept11": {
+      "original": {
+        "returned": 50,
+        "unjudged": 21,
+        "news": {
+          "ndcg@10": 0.7702982577991533,
+          "recall@50": 1.0,
+          "known_relevant_found": 3,
+          "known_relevant_total": 3
+        },
+        "analysis": {
+          "ndcg@10": 0.7471217354526452,
+          "recall@50": 1.0,
+          "known_relevant_found": 6,
+          "known_relevant_total": 6
+        }
+      },
+      "rewrite": {
+        "returned": 50,
+        "unjudged": 43,
+        "news": {
+          "ndcg@10": 0.14982420171299154,
+          "recall@50": 0.3333333333333333,
+          "known_relevant_found": 1,
+          "known_relevant_total": 3
+        },
+        "analysis": {
+          "ndcg@10": 0.11301700931073565,
+          "recall@50": 0.16666666666666666,
+          "known_relevant_found": 1,
+          "known_relevant_total": 6
+        }
+      },
+      "combined": {
+        "returned": 50,
+        "unjudged": 25,
+        "news": {
+          "ndcg@10": 0.6571105801371643,
+          "recall@50": 1.0,
+          "known_relevant_found": 3,
+          "known_relevant_total": 3
+        },
+        "analysis": {
+          "ndcg@10": 0.5519407522425817,
+          "recall@50": 1.0,
+          "known_relevant_found": 6,
+          "known_relevant_total": 6
+        }
+      }
+    },
+    "estonia": {
+      "original": {
+        "returned": 50,
+        "unjudged": 17,
+        "news": {
+          "ndcg@10": 0.7062775122106268,
+          "recall@50": 0.8571428571428571,
+          "known_relevant_found": 6,
+          "known_relevant_total": 7
+        },
+        "analysis": {
+          "ndcg@10": 0.6915991150035654,
+          "recall@50": 1.0,
+          "known_relevant_found": 7,
+          "known_relevant_total": 7
+        }
+      },
+      "rewrite": {
+        "returned": 50,
+        "unjudged": 24,
+        "news": {
+          "ndcg@10": 0.6921762028407705,
+          "recall@50": 0.8571428571428571,
+          "known_relevant_found": 6,
+          "known_relevant_total": 7
+        },
+        "analysis": {
+          "ndcg@10": 0.6810780713844212,
+          "recall@50": 1.0,
+          "known_relevant_found": 7,
+          "known_relevant_total": 7
+        }
+      },
+      "combined": {
+        "returned": 50,
+        "unjudged": 17,
+        "news": {
+          "ndcg@10": 0.700417443820382,
+          "recall@50": 0.8571428571428571,
+          "known_relevant_found": 6,
+          "known_relevant_total": 7
+        },
+        "analysis": {
+          "ndcg@10": 0.6887861749472924,
+          "recall@50": 1.0,
+          "known_relevant_found": 7,
+          "known_relevant_total": 7
+        }
+      }
+    },
+    "bridge": {
+      "original": {
+        "returned": 5,
+        "unjudged": 0,
+        "news": {
+          "ndcg@10": 0.35132545078189004,
+          "recall@50": 0.09090909090909091,
+          "known_relevant_found": 1,
+          "known_relevant_total": 11
+        },
+        "analysis": {
+          "ndcg@10": 0.4067844389293517,
+          "recall@50": 0.16666666666666666,
+          "known_relevant_found": 1,
+          "known_relevant_total": 6
+        }
+      },
+      "rewrite": {
+        "returned": 1,
+        "unjudged": 0,
+        "news": {
+          "ndcg@10": 0.22009176629808017,
+          "recall@50": 0.09090909090909091,
+          "known_relevant_found": 1,
+          "known_relevant_total": 11
+        },
+        "analysis": {
+          "ndcg@10": 0.12741733550370724,
+          "recall@50": 0.0,
+          "known_relevant_found": 0,
+          "known_relevant_total": 6
+        }
+      },
+      "combined": {
+        "returned": 6,
+        "unjudged": 0,
+        "news": {
+          "ndcg@10": 0.4489199511772206,
+          "recall@50": 0.18181818181818182,
+          "known_relevant_found": 2,
+          "known_relevant_total": 11
+        },
+        "analysis": {
+          "ndcg@10": 0.4393934725210742,
+          "recall@50": 0.16666666666666666,
+          "known_relevant_found": 1,
+          "known_relevant_total": 6
+        }
+      }
+    },
+    "blackout": {
+      "original": {
+        "returned": 38,
+        "unjudged": 13,
+        "news": {
+          "ndcg@10": 0.0,
+          "recall@50": 0.0,
+          "known_relevant_found": 0,
+          "known_relevant_total": 3
+        },
+        "analysis": {
+          "ndcg@10": 0.0,
+          "recall@50": 0.0,
+          "known_relevant_found": 0,
+          "known_relevant_total": 1
+        }
+      },
+      "rewrite": {
+        "returned": 28,
+        "unjudged": 15,
+        "news": {
+          "ndcg@10": 0.0,
+          "recall@50": 0.0,
+          "known_relevant_found": 0,
+          "known_relevant_total": 3
+        },
+        "analysis": {
+          "ndcg@10": 0.0,
+          "recall@50": 0.0,
+          "known_relevant_found": 0,
+          "known_relevant_total": 1
+        }
+      },
+      "combined": {
+        "returned": 43,
+        "unjudged": 18,
+        "news": {
+          "ndcg@10": 0.0,
+          "recall@50": 0.0,
+          "known_relevant_found": 0,
+          "known_relevant_total": 3
+        },
+        "analysis": {
+          "ndcg@10": 0.0,
+          "recall@50": 0.0,
+          "known_relevant_found": 0,
+          "known_relevant_total": 1
+        }
+      }
+    },
+    "starship": {
+      "original": {
+        "returned": 4,
+        "unjudged": 0,
+        "news": {
+          "ndcg@10": 1.0,
+          "recall@50": 1.0,
+          "known_relevant_found": 1,
+          "known_relevant_total": 1
+        },
+        "analysis": {
+          "ndcg@10": 1.0,
+          "recall@50": null,
+          "known_relevant_found": 0,
+          "known_relevant_total": 0
+        }
+      },
+      "rewrite": {
+        "returned": 50,
+        "unjudged": 50,
+        "news": {
+          "ndcg@10": 0.0,
+          "recall@50": 0.0,
+          "known_relevant_found": 0,
+          "known_relevant_total": 1
+        },
+        "analysis": {
+          "ndcg@10": 0.0,
+          "recall@50": null,
+          "known_relevant_found": 0,
+          "known_relevant_total": 0
+        }
+      },
+      "combined": {
+        "returned": 50,
+        "unjudged": 46,
+        "news": {
+          "ndcg@10": 0.9502344167898356,
+          "recall@50": 1.0,
+          "known_relevant_found": 1,
+          "known_relevant_total": 1
+        },
+        "analysis": {
+          "ndcg@10": 0.9197207891481876,
+          "recall@50": null,
+          "known_relevant_found": 0,
+          "known_relevant_total": 0
+        }
+      }
+    },
+    "eurovision": {
+      "original": {
+        "returned": 2,
+        "unjudged": 0,
+        "news": {
+          "ndcg@10": 0.894999002123018,
+          "recall@50": 1.0,
+          "known_relevant_found": 2,
+          "known_relevant_total": 2
+        },
+        "analysis": {
+          "ndcg@10": 0.9072836011519267,
+          "recall@50": 1.0,
+          "known_relevant_found": 2,
+          "known_relevant_total": 2
+        }
+      },
+      "rewrite": {
+        "returned": 50,
+        "unjudged": 48,
+        "news": {
+          "ndcg@10": 0.894999002123018,
+          "recall@50": 1.0,
+          "known_relevant_found": 2,
+          "known_relevant_total": 2
+        },
+        "analysis": {
+          "ndcg@10": 0.9072836011519267,
+          "recall@50": 1.0,
+          "known_relevant_found": 2,
+          "known_relevant_total": 2
+        }
+      },
+      "combined": {
+        "returned": 50,
+        "unjudged": 48,
+        "news": {
+          "ndcg@10": 0.894999002123018,
+          "recall@50": 1.0,
+          "known_relevant_found": 2,
+          "known_relevant_total": 2
+        },
+        "analysis": {
+          "ndcg@10": 0.9072836011519267,
+          "recall@50": 1.0,
+          "known_relevant_found": 2,
+          "known_relevant_total": 2
+        }
+      }
+    }
+  }
+}

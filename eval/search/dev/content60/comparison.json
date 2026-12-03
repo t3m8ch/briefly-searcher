@@ -1,0 +1,74 @@
+{
+  "judged_pairs": 396,
+  "unjudged_pairs": 0,
+  "overall": {
+    "match60": {
+      "query": {
+        "empty": 0,
+        "returned": 128,
+        "news": {
+          "ndcg@10": 0.6061275381874475,
+          "recall@20": 0.5586580086580086,
+          "ndcg_n": 10,
+          "recall_n": 10
+        },
+        "analysis": {
+          "ndcg@10": 0.637604318107066,
+          "recall@20": 0.5414021164021164,
+          "ndcg_n": 10,
+          "recall_n": 9
+        }
+      },
+      "short_query": {
+        "empty": 0,
+        "returned": 127,
+        "news": {
+          "ndcg@10": 0.7232967882983482,
+          "recall@20": 0.7229437229437229,
+          "ndcg_n": 10,
+          "recall_n": 10
+        },
+        "analysis": {
+          "ndcg@10": 0.7545854262077738,
+          "recall@20": 0.7526455026455027,
+          "ndcg_n": 10,
+          "recall_n": 9
+        }
+      }
+    },
+    "content60": {
+      "query": {
+        "empty": 0,
+        "returned": 139,
+        "news": {
+          "ndcg@10": 0.6383247034151259,
+          "recall@20": 0.5677489177489178,
+          "ndcg_n": 10,
+          "recall_n": 10
+        },
+        "analysis": {
+          "ndcg@10": 0.6736102369140238,
+          "recall@20": 0.5599206349206349,
+          "ndcg_n": 10,
+          "recall_n": 9
+        }
+      },
+      "short_query": {
+        "empty": 0,
+        "returned": 127,
+        "news": {
+          "ndcg@10": 0.7232967882983482,
+          "recall@20": 0.7229437229437229,
+          "ndcg_n": 10,
+          "recall_n": 10
+        },
+        "analysis": {
+          "ndcg@10": 0.7545854262077738,
+          "recall@20": 0.7526455026455027,
+          "ndcg_n": 10,
+          "recall_n": 9
+        }
+      }
+    }
+  }
+}

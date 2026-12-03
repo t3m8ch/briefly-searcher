@@ -1,0 +1,7 @@
+{"query_id": "estonia", "article_id": 23573, "ranks": {"udpipe2-native": {"short_query": 20}}}
+{"query_id": "estonia", "article_id": 36848, "ranks": {"udpipe2-native": {"query": 1}}}
+{"query_id": "estonia", "article_id": 42975, "ranks": {"udpipe2-native": {"short_query": 15}}}
+{"query_id": "shenzhen", "article_id": 42844, "ranks": {"udpipe2-native": {"short_query": 17}, "rs-morphy4": {"short_query": 16}}}
+{"query_id": "shenzhen", "article_id": 43541, "ranks": {"udpipe2-native": {"short_query": 8}, "rs-morphy4": {"short_query": 8}}}
+{"query_id": "shenzhen", "article_id": 48287, "ranks": {"udpipe2-native": {"query": 4}}}
+{"query_id": "shenzhen", "article_id": 49268, "ranks": {"udpipe2-native": {"short_query": 18}, "rs-morphy4": {"short_query": 18}}}

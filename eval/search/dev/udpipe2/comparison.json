@@ -1,0 +1,174 @@
+{
+  "model": "russian-syntagrus-ud-2.17-251125",
+  "model_sha256": "199d4fabe2b7cd23c8ec2a89d4896d118abe37b48576b8f1732a22096b110ac9",
+  "timings": {
+    "snapshots/titan.jsonl": {
+      "wall_seconds": 0.526873222028371,
+      "index_seconds": 0.266038871
+    },
+    "snapshots/deepseek.jsonl": {
+      "wall_seconds": 1691.2075004680082,
+      "index_seconds": 2.2634723389999998
+    },
+    "snapshots/chernobyl.jsonl": {
+      "wall_seconds": 1870.0064966659993,
+      "index_seconds": 4.0270154
+    },
+    "snapshots/bridge.jsonl": {
+      "wall_seconds": 0.6892744099604897,
+      "index_seconds": 0.338476692
+    },
+    "snapshots/blackout.jsonl": {
+      "wall_seconds": 4.534899693040643,
+      "index_seconds": 2.657069933
+    },
+    "snapshots/starship.jsonl": {
+      "wall_seconds": 4.725731538026594,
+      "index_seconds": 2.777037646
+    },
+    "snapshots/eurovision.jsonl": {
+      "wall_seconds": 5.710118438000791,
+      "index_seconds": 3.369785143
+    }
+  },
+  "unjudged_pairs": 0,
+  "overall": {
+    "baseline": {
+      "query": {
+        "empty": 8,
+        "returned": 2,
+        "news": {
+          "ndcg@10": 0.022840893273133798,
+          "recall@20": 0.0,
+          "ndcg_n": 10,
+          "recall_n": 10
+        },
+        "analysis": {
+          "ndcg@10": 0.01863809314100957,
+          "recall@20": 0.0,
+          "ndcg_n": 10,
+          "recall_n": 9
+        }
+      },
+      "short_query": {
+        "empty": 4,
+        "returned": 40,
+        "news": {
+          "ndcg@10": 0.2665106449573814,
+          "recall@20": 0.15216450216450217,
+          "ndcg_n": 10,
+          "recall_n": 10
+        },
+        "analysis": {
+          "ndcg@10": 0.3088791010738155,
+          "recall@20": 0.23994708994708994,
+          "ndcg_n": 10,
+          "recall_n": 9
+        }
+      }
+    },
+    "snowball": {
+      "query": {
+        "empty": 8,
+        "returned": 13,
+        "news": {
+          "ndcg@10": 0.09359133587526156,
+          "recall@20": 0.03787878787878788,
+          "ndcg_n": 10,
+          "recall_n": 10
+        },
+        "analysis": {
+          "ndcg@10": 0.10426171967198782,
+          "recall@20": 0.02962962962962963,
+          "ndcg_n": 10,
+          "recall_n": 9
+        }
+      },
+      "short_query": {
+        "empty": 1,
+        "returned": 85,
+        "news": {
+          "ndcg@10": 0.5870432966686926,
+          "recall@20": 0.5489177489177489,
+          "ndcg_n": 10,
+          "recall_n": 10
+        },
+        "analysis": {
+          "ndcg@10": 0.6188808780231213,
+          "recall@20": 0.6653439153439153,
+          "ndcg_n": 10,
+          "recall_n": 9
+        }
+      }
+    },
+    "rs-morphy4": {
+      "query": {
+        "empty": 8,
+        "returned": 8,
+        "news": {
+          "ndcg@10": 0.06945075054760463,
+          "recall@20": 0.03333333333333333,
+          "ndcg_n": 10,
+          "recall_n": 10
+        },
+        "analysis": {
+          "ndcg@10": 0.07865710415692606,
+          "recall@20": 0.024074074074074074,
+          "ndcg_n": 10,
+          "recall_n": 9
+        }
+      },
+      "short_query": {
+        "empty": 1,
+        "returned": 85,
+        "news": {
+          "ndcg@10": 0.5800327166365378,
+          "recall@20": 0.5443722943722944,
+          "ndcg_n": 10,
+          "recall_n": 10
+        },
+        "analysis": {
+          "ndcg@10": 0.6163815250496478,
+          "recall@20": 0.6653439153439153,
+          "ndcg_n": 10,
+          "recall_n": 9
+        }
+      }
+    },
+    "udpipe2-native": {
+      "query": {
+        "empty": 7,
+        "returned": 13,
+        "news": {
+          "ndcg@10": 0.08522325525826777,
+          "recall@20": 0.03787878787878788,
+          "ndcg_n": 10,
+          "recall_n": 10
+        },
+        "analysis": {
+          "ndcg@10": 0.10103219570704539,
+          "recall@20": 0.032407407407407406,
+          "ndcg_n": 10,
+          "recall_n": 9
+        }
+      },
+      "short_query": {
+        "empty": 2,
+        "returned": 83,
+        "news": {
+          "ndcg@10": 0.5128745549130599,
+          "recall@20": 0.5062770562770562,
+          "ndcg_n": 10,
+          "recall_n": 10
+        },
+        "analysis": {
+          "ndcg@10": 0.5408777658168016,
+          "recall@20": 0.5859788359788359,
+          "ndcg_n": 10,
+          "recall_n": 9
+        }
+      }
+    }
+  },
+  "judged_pairs": 374
+}
