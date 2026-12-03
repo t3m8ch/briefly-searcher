@@ -1,13 +1,15 @@
 //! Поиск и чтение статей в Laravel-вебе.
 
-use std::collections::HashMap;
+use std::{collections::HashMap, path::PathBuf};
+
+use anyhow::Context;
 use std::sync::{Arc, RwLock};
 use std::time::Instant;
 
 use crate::TelegramChannel;
 
 use briefly_searcher_normalizer::ArticleStatus;
-use briefly_searcher_search::{Article as IndexArticle, ArticleIndex};
+use briefly_searcher_search::{Article as IndexArticle, ArticleIndex, SearchMode, Synonyms};
 use briefly_searcher_storage::{Storage, decode_article_status};
 use chrono::{DateTime, Utc};
 use laravel::axum::extract::{Path, Query};
@@ -19,6 +21,39 @@ use laravel::model::model;
 use laravel::time::{Timestamp, ToSpan};
 use laravel::view::{View, view};
 use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Section)]
+struct SearchSettings {
+    #[env("SEARCH_MODE", default = "legacy")]
+    mode: String,
+    #[env("RUWORDNET_DB")]
+    ruwordnet_db: Option<String>,
+}
+
+impl SearchSettings {
+    async fn load(self) -> anyhow::Result<SearchMode> {
+        match self.mode.as_str() {
+            "legacy" => Ok(SearchMode::Legacy),
+            "ruwordnet" => {
+                let path = PathBuf::from(
+                    self.ruwordnet_db
+                        .filter(|p| !p.is_empty())
+                        .context("SEARCH_MODE=ruwordnet требует RUWORDNET_DB")?,
+                );
+                let started = Instant::now();
+                let synonyms =
+                    tokio::task::spawn_blocking(move || Synonyms::load_sqlite(&path)).await??;
+                tracing::info!(
+                    mode = "ruwordnet",
+                    elapsed_ms = started.elapsed().as_millis(),
+                    "словарь поиска готов"
+                );
+                Ok(SearchMode::RuWordNet(Arc::new(synonyms)))
+            }
+            other => anyhow::bail!("неизвестный SEARCH_MODE: {other}"),
+        }
+    }
+}
 
 /// Регистрирует маршруты и индекс; индекс прогревается только для веб-процесса.
 pub struct SearchWeb {
@@ -34,11 +69,12 @@ impl SearchWeb {
 impl ServiceProvider for SearchWeb {
     fn config(&self, config: &mut Config, env: &Env) {
         config.set(TelegramChannel::from_env(env));
+        config.set(SearchSettings::from_env(env));
     }
 
     fn register(&self, app: &mut Registrar) {
         crate::register_views(app);
-        app.singleton(|_| SearchIndex::warm());
+        app.singleton(|app| SearchIndex::warm(app.config().section::<SearchSettings>().clone()));
         if self.serving {
             app.ticks()
                 .every(5.seconds(), refresh_index)
@@ -78,6 +114,7 @@ struct Post {
 
 struct SearchIndex {
     storage: Storage,
+    mode: SearchMode,
     current: RwLock<Arc<IndexSnapshot>>,
 }
 
@@ -102,14 +139,16 @@ struct ArticlePart {
 }
 
 impl SearchIndex {
-    async fn warm() -> laravel::Result<Self> {
+    async fn warm(settings: SearchSettings) -> laravel::Result<Self> {
+        let mode = settings.load().await?;
         let pool = default_connection_for::<Postgres>()?.native_pool().await?;
         let storage = Storage::from_pool(pool);
         loop {
             let id = publication_id(&storage).await?;
-            if let Some(snapshot) = IndexSnapshot::build(&storage, id).await? {
+            if let Some(snapshot) = IndexSnapshot::build(&storage, id, &mode).await? {
                 return Ok(Self {
                     storage,
+                    mode,
                     current: RwLock::new(Arc::new(snapshot)),
                 });
             }
@@ -118,7 +157,11 @@ impl SearchIndex {
 }
 
 impl IndexSnapshot {
-    async fn build(storage: &Storage, id: Option<i64>) -> laravel::Result<Option<Self>> {
+    async fn build(
+        storage: &Storage,
+        id: Option<i64>,
+        mode: &SearchMode,
+    ) -> laravel::Result<Option<Self>> {
         let articles = Article::all().await?;
         let posts = Post::query()
             .order_by(Post::part_no)
@@ -149,8 +192,9 @@ impl IndexSnapshot {
                 part_no: post.part_no,
             });
         }
+        let mode = mode.clone();
         Ok(Some(
-            tokio::task::spawn_blocking(move || Self::from_publication(id, articles, parts))
+            tokio::task::spawn_blocking(move || Self::from_publication(id, articles, parts, mode))
                 .await??,
         ))
     }
@@ -159,15 +203,24 @@ impl IndexSnapshot {
         publication_id: Option<i64>,
         articles: Vec<ReadableArticle>,
         parts: HashMap<i64, Vec<ArticlePart>>,
+        mode: SearchMode,
     ) -> laravel::Result<Self> {
         let started = Instant::now();
-        let index = ArticleIndex::build(articles.iter().map(|article| IndexArticle {
-            id: article.id,
-            title: article.title.as_deref(),
-            search_text: &article.search_text,
-            published_at: article.published_at,
-        }))?;
+        let mode_name = match &mode {
+            SearchMode::Legacy => "legacy",
+            SearchMode::RuWordNet(_) => "ruwordnet",
+        };
+        let index = ArticleIndex::build_with_mode(
+            articles.iter().map(|article| IndexArticle {
+                id: article.id,
+                title: article.title.as_deref(),
+                search_text: &article.search_text,
+                published_at: article.published_at,
+            }),
+            mode,
+        )?;
         tracing::info!(
+            mode = mode_name,
             articles = articles.len(),
             elapsed_ms = started.elapsed().as_millis(),
             "поисковый индекс готов"
@@ -191,7 +244,7 @@ async fn publication_id(storage: &Storage) -> laravel::Result<Option<i64>> {
 async fn refresh_index(search: Inject<SearchIndex>) -> laravel::Result<()> {
     let id = publication_id(&search.storage).await?;
     if search.current.read().unwrap().publication_id != id
-        && let Some(snapshot) = IndexSnapshot::build(&search.storage, id).await?
+        && let Some(snapshot) = IndexSnapshot::build(&search.storage, id, &search.mode).await?
     {
         // Запросы держат собственные Arc. Старый индекс освобождается вне замка.
         let old = std::mem::replace(&mut *search.current.write().unwrap(), Arc::new(snapshot));
