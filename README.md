@@ -74,7 +74,7 @@ just scheduler  # schedule:work
 По умолчанию `SEARCH_MODE=legacy`: после русского Snowball все уникальные термы запроса обязательны. Для сравнения включите `SEARCH_MODE=ruwordnet` и задайте `RUWORDNET_DB`. Веб открывает словарь только на чтение при запуске, собирает его в памяти и переиспользует при обновлении индекса. Без доступного словаря режим `ruwordnet` не запустится. Для отката выберите `legacy` и перезапустите веб.
 
 ```sh
-export RUWORDNET_DB="$(just --quiet prepare-ruwordnet)"
+RUWORDNET_DB="$(just prepare-ruwordnet)" && export RUWORDNET_DB
 SEARCH_MODE=ruwordnet just serve
 ```
 

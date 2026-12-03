@@ -50,4 +50,4 @@ worker:
 
 # Скачать и проверить RuWordNet или установить локальную копию
 prepare-ruwordnet source="":
-    bash eval/search/prepare-ruwordnet.sh {{quote(source)}}
+    @bash eval/search/prepare-ruwordnet.sh {{quote(source)}}

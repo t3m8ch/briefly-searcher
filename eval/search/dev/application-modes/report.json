@@ -5,7 +5,7 @@
   "overall": {
     "legacy": {
       "empty": 8,
-      "median_query_us": 102.5,
+      "median_query_us": 121.5,
       "news": {
         "ndcg@10": 0.09359133587526156,
         "recall@20": 0.03768115942028985,
@@ -19,7 +19,7 @@
     },
     "ruwordnet": {
       "empty": 0,
-      "median_query_us": 1987.5,
+      "median_query_us": 1046.5,
       "news": {
         "ndcg@10": 0.7192294384039343,
         "recall@20": 0.6669584039149257,
@@ -34,71 +34,82 @@
   },
   "timings": {
     "snapshots/titan.jsonl": {
-      "dictionary_ms": 711,
+      "dictionary_ms": 668,
       "build_ms": {
-        "legacy": 340,
-        "ruwordnet": 337
+        "legacy": 339,
+        "ruwordnet": 338
       }
     },
     "snapshots/deepseek.jsonl": {
-      "dictionary_ms": 695,
+      "dictionary_ms": 685,
       "build_ms": {
-        "legacy": 2868,
-        "ruwordnet": 2943
+        "legacy": 2974,
+        "ruwordnet": 3040
       }
     },
     "snapshots/chernobyl.jsonl": {
-      "dictionary_ms": 646,
+      "dictionary_ms": 725,
       "build_ms": {
-        "legacy": 5036,
-        "ruwordnet": 5142
+        "legacy": 5132,
+        "ruwordnet": 5205
       }
     },
     "snapshots/bridge.jsonl": {
-      "dictionary_ms": 738,
+      "dictionary_ms": 670,
       "build_ms": {
-        "legacy": 448,
-        "ruwordnet": 436
+        "legacy": 433,
+        "ruwordnet": 432
       }
     },
     "snapshots/blackout.jsonl": {
-      "dictionary_ms": 721,
+      "dictionary_ms": 658,
       "build_ms": {
-        "legacy": 4625,
-        "ruwordnet": 3689
+        "legacy": 3301,
+        "ruwordnet": 3467
       }
     },
     "snapshots/starship.jsonl": {
-      "dictionary_ms": 1124,
+      "dictionary_ms": 657,
       "build_ms": {
-        "legacy": 3623,
-        "ruwordnet": 3872
+        "legacy": 3461,
+        "ruwordnet": 3648
       }
     },
     "snapshots/eurovision.jsonl": {
-      "dictionary_ms": 710,
+      "dictionary_ms": 662,
       "build_ms": {
-        "legacy": 4783,
-        "ruwordnet": 4827
+        "legacy": 4299,
+        "ruwordnet": 4413
       }
     }
   },
   "runs": {
     "legacy": {
       "titan": {
-        "query_us": 80,
+        "query_us": 81,
+        "top20": [],
         "top50": []
       },
       "deepseek": {
-        "query_us": 84,
+        "query_us": 146,
+        "top20": [],
         "top50": []
       },
       "chernobyl": {
-        "query_us": 108,
+        "query_us": 127,
+        "top20": [],
         "top50": []
       },
       "shenzhen": {
-        "query_us": 143,
+        "query_us": 141,
+        "top20": [
+          48666,
+          49230,
+          49507,
+          48110,
+          49189,
+          49243
+        ],
         "top50": [
           48666,
           49230,
@@ -109,7 +120,16 @@
         ]
       },
       "sept11": {
-        "query_us": 126,
+        "query_us": 130,
+        "top20": [
+          46384,
+          46613,
+          30705,
+          33064,
+          28979,
+          17946,
+          29871
+        ],
         "top50": [
           46384,
           46613,
@@ -121,29 +141,54 @@
         ]
       },
       "estonia": {
-        "query_us": 71,
+        "query_us": 77,
+        "top20": [],
         "top50": []
       },
       "bridge": {
-        "query_us": 113,
+        "query_us": 119,
+        "top20": [],
         "top50": []
       },
       "blackout": {
-        "query_us": 97,
+        "query_us": 124,
+        "top20": [],
         "top50": []
       },
       "starship": {
-        "query_us": 89,
+        "query_us": 80,
+        "top20": [],
         "top50": []
       },
       "eurovision": {
-        "query_us": 124,
+        "query_us": 76,
+        "top20": [],
         "top50": []
       }
     },
     "ruwordnet": {
       "titan": {
-        "query_us": 379,
+        "query_us": 362,
+        "top20": [
+          4490,
+          4414,
+          4586,
+          4542,
+          31,
+          1323,
+          3014,
+          2248,
+          962,
+          3402,
+          2291,
+          1509,
+          1723,
+          2316,
+          2583,
+          296,
+          1786,
+          708
+        ],
         "top50": [
           4490,
           4414,
@@ -166,7 +211,29 @@
         ]
       },
       "deepseek": {
-        "query_us": 458,
+        "query_us": 440,
+        "top20": [
+          31797,
+          1408,
+          32154,
+          25110,
+          13683,
+          14440,
+          31856,
+          21770,
+          173,
+          14046,
+          1626,
+          12562,
+          16664,
+          28780,
+          4548,
+          3728,
+          25109,
+          30924,
+          125,
+          16455
+        ],
         "top50": [
           31797,
           1408,
@@ -221,7 +288,29 @@
         ]
       },
       "chernobyl": {
-        "query_us": 1673,
+        "query_us": 1755,
+        "top20": [
+          42183,
+          48782,
+          45369,
+          49009,
+          42371,
+          2462,
+          38147,
+          35265,
+          42287,
+          32464,
+          7450,
+          34958,
+          32523,
+          42285,
+          37449,
+          47529,
+          45812,
+          20956,
+          16177,
+          13490
+        ],
         "top50": [
           42183,
           48782,
@@ -276,7 +365,29 @@
         ]
       },
       "shenzhen": {
-        "query_us": 2319,
+        "query_us": 2358,
+        "top20": [
+          49368,
+          49411,
+          48666,
+          49457,
+          49380,
+          49414,
+          49372,
+          49247,
+          45947,
+          49467,
+          49180,
+          49228,
+          49468,
+          49230,
+          49459,
+          48744,
+          49345,
+          49365,
+          49248,
+          49275
+        ],
         "top50": [
           49368,
           49411,
@@ -331,7 +442,29 @@
         ]
       },
       "sept11": {
-        "query_us": 3399,
+        "query_us": 3412,
+        "top20": [
+          46384,
+          11542,
+          38903,
+          10447,
+          46480,
+          36705,
+          13546,
+          4791,
+          843,
+          46379,
+          11709,
+          13137,
+          11626,
+          13416,
+          19884,
+          11606,
+          40315,
+          12497,
+          7087,
+          46613
+        ],
         "top50": [
           46384,
           11542,
@@ -386,7 +519,29 @@
         ]
       },
       "estonia": {
-        "query_us": 2302,
+        "query_us": 2352,
+        "top20": [
+          15187,
+          49974,
+          43867,
+          49499,
+          49262,
+          49940,
+          49235,
+          49946,
+          14778,
+          15206,
+          35084,
+          30450,
+          47542,
+          43128,
+          30512,
+          50025,
+          49525,
+          43051,
+          43990,
+          43838
+        ],
         "top50": [
           15187,
           49974,
@@ -441,7 +596,14 @@
         ]
       },
       "bridge": {
-        "query_us": 332,
+        "query_us": 313,
+        "top20": [
+          6032,
+          6005,
+          4594,
+          6043,
+          515
+        ],
         "top50": [
           6032,
           6005,
@@ -451,7 +613,29 @@
         ]
       },
       "blackout": {
-        "query_us": 5011,
+        "query_us": 1342,
+        "top20": [
+          35699,
+          35733,
+          30343,
+          16308,
+          12320,
+          28231,
+          19357,
+          18459,
+          21185,
+          35874,
+          18440,
+          11926,
+          9433,
+          22325,
+          3763,
+          2296,
+          15184,
+          22161,
+          11129,
+          1265
+        ],
         "top50": [
           35699,
           35733,
@@ -506,14 +690,22 @@
         ]
       },
       "starship": {
-        "query_us": 818,
+        "query_us": 751,
+        "top20": [
+          36748,
+          36750
+        ],
         "top50": [
           36748,
           36750
         ]
       },
       "eurovision": {
-        "query_us": 2453,
+        "query_us": 348,
+        "top20": [
+          42769,
+          39625
+        ],
         "top50": [
           42769,
           39625

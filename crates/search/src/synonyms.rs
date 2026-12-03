@@ -4,7 +4,7 @@ use std::path::Path;
 use anyhow::Context;
 use rusqlite::{Connection, OpenFlags};
 
-use crate::{Terms, analyze, snowball};
+use crate::{QueryGroup, Terms, analyze, snowball};
 
 pub struct Synonyms {
     alternatives: HashMap<Terms, Vec<Terms>>,
@@ -73,7 +73,7 @@ impl Synonyms {
         })
     }
 
-    pub(crate) fn groups<'a>(&'a self, terms: &'a [String]) -> Vec<(&'a [String], &'a [Terms])> {
+    pub(super) fn groups<'a>(&'a self, terms: &'a [String]) -> Vec<QueryGroup<'a>> {
         let mut groups = Vec::new();
         let mut start = 0;
         while start < terms.len() {
@@ -83,10 +83,16 @@ impl Synonyms {
                     .get(&terms[start..end])
                     .map(|alts| (end, alts))
             }) {
-                groups.push((&terms[start..end], alternatives.as_slice()));
+                groups.push(QueryGroup {
+                    original: &terms[start..end],
+                    alternatives,
+                });
                 start = end;
             } else {
-                groups.push((&terms[start..start + 1], &[]));
+                groups.push(QueryGroup {
+                    original: &terms[start..start + 1],
+                    alternatives: &[],
+                });
                 start += 1;
             }
         }
