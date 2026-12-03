@@ -1,16 +1,23 @@
 //! Поиск по снимку готовых статей, без доступа к PostgreSQL или Telegram.
 
-use std::collections::HashSet;
+mod synonyms;
+pub use synonyms::Synonyms;
+
+use std::{collections::HashSet, sync::Arc};
 
 use anyhow::Context;
 use chrono::{DateTime, Utc};
 use tantivy::collector::TopDocs;
-use tantivy::query::{BooleanQuery, Occur, Query, TermQuery};
+use tantivy::query::{
+    BooleanQuery, BoostQuery, DisjunctionMaxQuery, Occur, PhraseQuery, Query, TermQuery,
+};
 use tantivy::schema::{
     Field, IndexRecordOption, STORED, Schema, TantivyDocument, TextFieldIndexing, TextOptions,
     Value,
 };
-use tantivy::tokenizer::{Language, LowerCaser, SimpleTokenizer, Stemmer, TextAnalyzer};
+use tantivy::tokenizer::{
+    Language, LowerCaser, SimpleTokenizer, Stemmer, TextAnalyzer, TokenStream, Tokenizer,
+};
 use tantivy::{Index, ReloadPolicy, Searcher, Term};
 
 /// Статья на входе индексатора. Заголовок уже входит в `search_text`.
@@ -28,8 +35,15 @@ pub struct Hit {
 }
 
 #[derive(Clone)]
+pub enum SearchMode {
+    Legacy,
+    RuWordNet(Arc<Synonyms>),
+}
+
+#[derive(Clone)]
 pub struct ArticleIndex {
     searcher: Searcher,
+    mode: SearchMode,
     text: Field,
     id: Field,
     label: Field,
@@ -38,11 +52,21 @@ pub struct ArticleIndex {
 
 impl ArticleIndex {
     pub fn build<'a>(articles: impl IntoIterator<Item = Article<'a>>) -> anyhow::Result<Self> {
+        Self::build_with_mode(articles, SearchMode::Legacy)
+    }
+
+    pub fn build_with_mode<'a>(
+        articles: impl IntoIterator<Item = Article<'a>>,
+        mode: SearchMode,
+    ) -> anyhow::Result<Self> {
         let mut schema = Schema::builder();
         let text_options = TextOptions::default().set_indexing_options(
             TextFieldIndexing::default()
                 .set_tokenizer("article_words")
-                .set_index_option(IndexRecordOption::WithFreqs),
+                .set_index_option(match &mode {
+                    SearchMode::Legacy => IndexRecordOption::WithFreqs,
+                    SearchMode::RuWordNet(_) => IndexRecordOption::WithFreqsAndPositions,
+                }),
         );
         let text = schema.add_text_field("search_text", text_options);
         let id = schema.add_i64_field("id", STORED);
@@ -51,13 +75,7 @@ impl ArticleIndex {
         let index = Index::create_in_ram(schema.build());
         // Стандартный tokenizer Tantivy отбрасывает слова длиннее 40 байт,
         // а для кириллицы этот предел легко достигнуть обычным словом.
-        index.tokenizers().register(
-            "article_words",
-            TextAnalyzer::builder(SimpleTokenizer::default())
-                .filter(LowerCaser)
-                .filter(Stemmer::new(Language::Russian))
-                .build(),
-        );
+        index.tokenizers().register("article_words", snowball());
         let mut writer = index.writer_with_num_threads(1, 32_000_000)?;
         for article in articles {
             let label_text = article
@@ -80,6 +98,7 @@ impl ArticleIndex {
         let reader: tantivy::IndexReader = reader;
         Ok(Self {
             searcher: reader.searcher(),
+            mode,
             text,
             id,
             label,
@@ -87,27 +106,69 @@ impl ArticleIndex {
         })
     }
 
-    /// Уникальные токены запроса обязательны; синтаксис QueryParser не используется.
     pub fn find(&self, query: &str) -> anyhow::Result<Vec<Hit>> {
+        self.find_with_limit(query, 20)
+    }
+
+    pub fn find_with_limit(&self, query: &str, limit: usize) -> anyhow::Result<Vec<Hit>> {
+        if limit == 0 {
+            return Ok(Vec::new());
+        }
         let mut analyzer = self.searcher.index().tokenizer_for_field(self.text)?;
-        let mut stream = analyzer.token_stream(query);
-        let mut seen = HashSet::new();
+        let (prefix, content) = match &self.mode {
+            SearchMode::Legacy => ("", query),
+            SearchMode::RuWordNet(_) => split_question_prefix(query).unwrap_or(("", query)),
+        };
+        let terms = analyze(&mut analyzer, content);
+        let groups = match &self.mode {
+            SearchMode::Legacy => terms
+                .iter()
+                .map(|term| (std::slice::from_ref(term), &[][..]))
+                .collect(),
+            SearchMode::RuWordNet(synonyms) => synonyms.groups(&terms),
+        };
+        let mut originals = HashSet::new();
         let mut clauses = Vec::new();
-        while stream.advance() {
-            let word = &stream.token().text;
-            if seen.insert(word.clone()) {
-                let term = Term::from_field_text(self.text, word);
-                let query: Box<dyn Query> =
-                    Box::new(TermQuery::new(term, IndexRecordOption::WithFreqs));
-                clauses.push((Occur::Must, query));
+        for (original, alternatives) in groups {
+            if !originals.insert(original) {
+                continue;
             }
+            let query = self.alternative(original);
+            let query: Box<dyn Query> = if alternatives.is_empty() {
+                query
+            } else {
+                let variants = std::iter::once(query)
+                    .chain(alternatives.iter().map(|words| {
+                        Box::new(BoostQuery::new(self.alternative(words), 0.5)) as Box<dyn Query>
+                    }))
+                    .collect();
+                Box::new(DisjunctionMaxQuery::new(variants))
+            };
+            clauses.push((Occur::Must, query));
         }
         if clauses.is_empty() {
             return Ok(Vec::new());
         }
-        let query = BooleanQuery::new(clauses);
+        let covered = if matches!(self.mode, SearchMode::RuWordNet(_)) && clauses.len() > 2 {
+            let minimum = (clauses.len() * 3).div_ceil(5);
+            for (occur, _) in &mut clauses {
+                *occur = Occur::Should;
+            }
+            BooleanQuery::with_minimum_required_clauses(clauses, minimum)
+        } else {
+            BooleanQuery::new(clauses)
+        };
+        let mut optional = vec![(Occur::Must, Box::new(covered) as Box<dyn Query>)];
+        let prefix = analyze(&mut analyzer, prefix);
+        for word in &prefix {
+            let tokens = std::slice::from_ref(word);
+            if originals.insert(tokens) {
+                optional.push((Occur::Should, self.alternative(tokens)));
+            }
+        }
+        let query = BooleanQuery::new(optional);
         self.searcher
-            .search(&query, &TopDocs::with_limit(20).order_by_score())?
+            .search(&query, &TopDocs::with_limit(limit).order_by_score())?
             .into_iter()
             .map(|(_, address)| {
                 let doc: TantivyDocument = self.searcher.doc(address)?;
@@ -130,6 +191,52 @@ impl ArticleIndex {
             })
             .collect()
     }
+
+    fn alternative(&self, words: &[String]) -> Box<dyn Query> {
+        let term = |word: &String| Term::from_field_text(self.text, word);
+        if let [word] = words {
+            Box::new(TermQuery::new(term(word), IndexRecordOption::WithFreqs))
+        } else {
+            Box::new(PhraseQuery::new(words.iter().map(term).collect()))
+        }
+    }
+}
+
+type Terms = Vec<String>;
+
+fn snowball() -> TextAnalyzer {
+    TextAnalyzer::builder(SimpleTokenizer::default())
+        .filter(LowerCaser)
+        .filter(Stemmer::new(Language::Russian))
+        .build()
+}
+
+fn analyze(analyzer: &mut TextAnalyzer, text: &str) -> Terms {
+    let mut stream = analyzer.token_stream(text);
+    let mut terms = Vec::new();
+    while let Some(token) = stream.next() {
+        terms.push(token.text.clone());
+    }
+    terms
+}
+
+fn split_question_prefix(query: &str) -> Option<(&str, &str)> {
+    const PREFIXES: &[&[&str]] = &[&["что", "известно", "о"], &["расскажи", "про"], &["почему"]];
+    let mut tokenizer = SimpleTokenizer::default();
+    let mut stream = tokenizer.token_stream(query);
+    let mut tokens = Vec::new();
+    for _ in 0..3 {
+        if let Some(token) = stream.next() {
+            tokens.push((token.text.to_lowercase(), token.offset_to));
+        }
+    }
+    let prefix = PREFIXES.iter().find(|p| {
+        p.len() <= tokens.len()
+            && p.iter()
+                .zip(&tokens)
+                .all(|(word, (token, _))| *word == token)
+    })?;
+    Some(query.split_at(tokens[prefix.len() - 1].1))
 }
 
 fn preview(text: &str) -> String {

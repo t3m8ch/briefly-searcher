@@ -47,3 +47,7 @@ scheduler:
 # Запустить воркер очереди PostgreSQL (после just build)
 worker:
     target/debug/briefly-searcher queue:work database
+
+# Скачать и проверить RuWordNet или установить локальную копию
+prepare-ruwordnet source="":
+    bash eval/search/prepare-ruwordnet.sh {{quote(source)}}

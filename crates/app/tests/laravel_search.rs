@@ -412,3 +412,49 @@ async fn search_finds_second_part_and_links_to_the_full_article(pool: PgPool) {
         .assert_see_html(r#"value="&quot;&gt;&lt;tag&gt;""#)
         .assert_dont_see_html("<tag>");
 }
+
+#[sqlx::test(migrations = false)]
+async fn startup_mode_selects_legacy_or_ruwordnet_for_the_same_publication(pool: PgPool) {
+    install(&pool).await;
+    seed_raw_post(&pool, 301).await;
+    publish(
+        &pool,
+        301,
+        1,
+        &[(301, "Отключение электроэнергии в Испании")],
+    )
+    .await;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("ruwordnet.db");
+    rusqlite::Connection::open(&path)
+        .unwrap()
+        .execute_batch(
+            "CREATE TABLE sense(name TEXT, synset_id TEXT);
+         CREATE TABLE pos_synonymy_relation(left_id TEXT, right_id TEXT);
+         INSERT INTO sense VALUES ('ОТКЛЮЧИЛОСЬ ЭЛЕКТРИЧЕСТВО', '1-V'),
+             ('ОТКЛЮЧЕНИЕ ЭЛЕКТРОЭНЕРГИИ', '1-N');
+         INSERT INTO pos_synonymy_relation VALUES ('1-V', '1-N');",
+        )
+        .unwrap();
+    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    for (mode, expected) in [("legacy", false), ("ruwordnet", true)] {
+        let mut command = cli::command(&pool);
+        command.env("SEARCH_MODE", mode).env("RUWORDNET_DB", &path);
+        let (_server, base, _logs) = serve(command).await;
+        let mut url = reqwest::Url::parse(&format!("{base}/search")).unwrap();
+        url.query_pairs_mut()
+            .append_pair("q", "отключилось электричество Испания");
+        let html = client
+            .get(url)
+            .header(reqwest::header::HOST, "localhost")
+            .send()
+            .await
+            .unwrap()
+            .error_for_status()
+            .unwrap()
+            .text()
+            .await
+            .unwrap();
+        assert_eq!(html.contains(r#"href="/articles/301""#), expected, "{mode}");
+    }
+}

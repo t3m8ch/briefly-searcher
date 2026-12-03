@@ -16,3 +16,13 @@ nDCG@10 использует линейную выгоду `grade` и делит
 Архив `pilot-v1.tar.zst` хранится вне Git. `manifest.json` указывает локальный путь-подсказку, SHA-256 архива и соответствие каждого запроса файлу снимка. Совпадающие по SHA-256 снимки хранятся в архиве один раз. Каждая строка снимка — JSON-массив `[article_id, published_at, search_text]` в порядке возрастания `article_id`; для повторного замера нужен снимок целиком. Архив также содержит исходные ответы Haiku и тексты, использованные при разметке. Локальный архив не является резервной копией на случай отказа диска.
 
 Перед распаковкой сверить `sha256sum pilot-v1.tar.zst` с `archive.sha256`. Список файлов: `tar --zstd -tf pilot-v1.tar.zst`. Не заменять снимок свежим экспортом PostgreSQL при повторном замере.
+
+## Сравнение двух режимов приложения
+
+```sh
+heavy -- cargo build --release -p briefly-searcher-search --example eval_modes
+heavy -- python3 -I -B eval/search/compare_modes.py \
+  target/release/examples/eval_modes "$RUWORDNET_DB" "$EXTRACTED_ARCHIVE" "$NEW_REPORT"
+```
+
+Раннер вызывает `ArticleIndex::find`, как веб, и дополнительно снимает топ-50. Скрипт сверяет хеши снимков и топ-20 `legacy` с сохранённым Snowball + `Must`. Метрики на общем dev-пуле и разовый замер времени на локальной машине сохранены в `dev/application-modes/report.json`. Отложенный набор в этот прогон не входит.
