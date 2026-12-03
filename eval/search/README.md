@@ -26,3 +26,5 @@ heavy -- python3 -I -B eval/search/compare_modes.py \
 ```
 
 Раннер вызывает `ArticleIndex::find`, как веб, и дополнительно снимает топ-50. Скрипт сверяет хеши снимков и топ-20 `legacy` с сохранённым Snowball + `Must`. Метрики на общем dev-пуле и разовый замер времени на локальной машине сохранены в `dev/application-modes/report.json`. Отложенный набор в этот прогон не входит.
+
+Для проверки переноса передайте `--prototype-rankings` с `eval/search/dev/ruwordnet50/rankings.json` из Draft PR #45. Прогон отклоняет неразмеченные попадания.

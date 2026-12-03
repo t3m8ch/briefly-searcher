@@ -115,31 +115,42 @@ impl ArticleIndex {
             return Ok(Vec::new());
         }
         let mut analyzer = self.searcher.index().tokenizer_for_field(self.text)?;
-        let (prefix, content) = match &self.mode {
-            SearchMode::Legacy => ("", query),
-            SearchMode::RuWordNet(_) => split_question_prefix(query).unwrap_or(("", query)),
+        let synonyms = match &self.mode {
+            SearchMode::Legacy => None,
+            SearchMode::RuWordNet(synonyms) => Some(synonyms),
         };
+        let (prefix, content) = synonyms
+            .and_then(|_| split_question_prefix(query))
+            .unwrap_or(("", query));
         let terms = analyze(&mut analyzer, content);
-        let groups = match &self.mode {
-            SearchMode::Legacy => terms
+        let groups = match synonyms {
+            None => terms
                 .iter()
-                .map(|term| (std::slice::from_ref(term), &[][..]))
+                .map(|term| QueryGroup {
+                    original: std::slice::from_ref(term),
+                    alternatives: &[],
+                })
                 .collect(),
-            SearchMode::RuWordNet(synonyms) => synonyms.groups(&terms),
+            Some(synonyms) => synonyms.groups(&terms),
         };
         let mut originals = HashSet::new();
         let mut clauses = Vec::new();
-        for (original, alternatives) in groups {
+        for QueryGroup {
+            original,
+            alternatives,
+        } in groups
+        {
             if !originals.insert(original) {
                 continue;
             }
-            let query = self.alternative(original);
+            let query = self.term_or_phrase_query(original);
             let query: Box<dyn Query> = if alternatives.is_empty() {
                 query
             } else {
                 let variants = std::iter::once(query)
                     .chain(alternatives.iter().map(|words| {
-                        Box::new(BoostQuery::new(self.alternative(words), 0.5)) as Box<dyn Query>
+                        Box::new(BoostQuery::new(self.term_or_phrase_query(words), 0.5))
+                            as Box<dyn Query>
                     }))
                     .collect();
                 Box::new(DisjunctionMaxQuery::new(variants))
@@ -149,7 +160,7 @@ impl ArticleIndex {
         if clauses.is_empty() {
             return Ok(Vec::new());
         }
-        let covered = if matches!(self.mode, SearchMode::RuWordNet(_)) && clauses.len() > 2 {
+        let covered = if synonyms.is_some() && clauses.len() > 2 {
             let minimum = (clauses.len() * 3).div_ceil(5);
             for (occur, _) in &mut clauses {
                 *occur = Occur::Should;
@@ -163,7 +174,7 @@ impl ArticleIndex {
         for word in &prefix {
             let tokens = std::slice::from_ref(word);
             if originals.insert(tokens) {
-                optional.push((Occur::Should, self.alternative(tokens)));
+                optional.push((Occur::Should, self.term_or_phrase_query(tokens)));
             }
         }
         let query = BooleanQuery::new(optional);
@@ -192,7 +203,7 @@ impl ArticleIndex {
             .collect()
     }
 
-    fn alternative(&self, words: &[String]) -> Box<dyn Query> {
+    fn term_or_phrase_query(&self, words: &[String]) -> Box<dyn Query> {
         let term = |word: &String| Term::from_field_text(self.text, word);
         if let [word] = words {
             Box::new(TermQuery::new(term(word), IndexRecordOption::WithFreqs))
@@ -203,6 +214,11 @@ impl ArticleIndex {
 }
 
 type Terms = Vec<String>;
+
+struct QueryGroup<'a> {
+    original: &'a [String],
+    alternatives: &'a [Terms],
+}
 
 fn snowball() -> TextAnalyzer {
     TextAnalyzer::builder(SimpleTokenizer::default())

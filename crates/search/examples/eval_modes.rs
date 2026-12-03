@@ -52,10 +52,10 @@ fn main() -> Result<()> {
                 .map(|hit| hit.id)
                 .collect();
             anyhow::ensure!(
-                diagnostic.starts_with(&ids),
+                ids == diagnostic[..diagnostic.len().min(20)],
                 "top-20 differs from top-50 prefix"
             );
-            rows.push(serde_json::json!({"top50": diagnostic, "query_us": query_us}));
+            rows.push(serde_json::json!({"top20": ids, "top50": diagnostic, "query_us": query_us}));
         }
         runs.insert(
             name.to_owned(),
