@@ -14,7 +14,8 @@ use anyhow::Context;
 use chrono::{DateTime, Utc};
 use tantivy::collector::TopDocs;
 use tantivy::query::{
-    BooleanQuery, BoostQuery, DisjunctionMaxQuery, Occur, PhraseQuery, Query, TermQuery,
+    BooleanQuery, BoostQuery, DisjunctionMaxQuery, Occur, PhraseQuery, Query, RegexPhraseQuery,
+    TermQuery, wildcard_query_to_regex_str,
 };
 use tantivy::schema::{
     Field, IndexRecordOption, STORED, Schema, TantivyDocument, TextFieldIndexing, TextOptions,
@@ -52,6 +53,11 @@ pub struct Hit {
 pub enum SearchMode {
     Legacy,
     RuWordNet(Arc<Synonyms>),
+}
+
+enum SearchPass {
+    Standard,
+    WithTypoCorrections,
 }
 
 #[derive(Clone)]
@@ -128,15 +134,15 @@ impl ArticleIndex {
         if limit == 0 {
             return Ok(Vec::new());
         }
-        let hits = self.search(query, limit, false)?;
+        let hits = self.search(query, limit, SearchPass::Standard)?;
         if hits.is_empty() {
-            self.search(query, limit, true)
+            self.search(query, limit, SearchPass::WithTypoCorrections)
         } else {
             Ok(hits)
         }
     }
 
-    fn search(&self, query: &str, limit: usize, retry: bool) -> anyhow::Result<Vec<Hit>> {
+    fn search(&self, query: &str, limit: usize, pass: SearchPass) -> anyhow::Result<Vec<Hit>> {
         let mut analyzer = self.searcher.index().tokenizer_for_field(self.text)?;
         let synonyms = match &self.mode {
             SearchMode::Legacy => None,
@@ -146,7 +152,7 @@ impl ArticleIndex {
             .and_then(|_| split_question_prefix(query))
             .unwrap_or(("", query));
         let terms = analyze(&mut analyzer, content);
-        let corrections = if retry {
+        let corrections = if matches!(pass, SearchPass::WithTypoCorrections) {
             let corrections = self.corrections(content, &mut analyzer)?;
             if corrections.is_empty() {
                 return Ok(Vec::new());
@@ -176,10 +182,7 @@ impl ArticleIndex {
                 continue;
             }
             let query = self.term_or_phrase_query(original);
-            let corrected = match original {
-                [word] => corrections.get(word).map_or(&[][..], Vec::as_slice),
-                _ => &[],
-            };
+            let corrected = self.corrected_queries(original, &corrections);
             let query: Box<dyn Query> = if alternatives.is_empty() && corrected.is_empty() {
                 query
             } else {
@@ -188,11 +191,7 @@ impl ArticleIndex {
                         Box::new(BoostQuery::new(self.term_or_phrase_query(words), 0.5))
                             as Box<dyn Query>
                     }))
-                    .chain(
-                        corrected
-                            .iter()
-                            .map(|word| self.term_or_phrase_query(std::slice::from_ref(word))),
-                    )
+                    .chain(corrected)
                     .collect();
                 Box::new(DisjunctionMaxQuery::new(variants))
             };
@@ -242,6 +241,35 @@ impl ArticleIndex {
                 })
             })
             .collect()
+    }
+
+    fn corrected_queries(
+        &self,
+        original: &[String],
+        corrections: &HashMap<String, Terms>,
+    ) -> Vec<Box<dyn Query>> {
+        if !original.iter().any(|term| corrections.contains_key(term)) {
+            return Vec::new();
+        }
+        if let [word] = original {
+            return corrections[word]
+                .iter()
+                .map(|term| self.term_or_phrase_query(std::slice::from_ref(term)))
+                .collect();
+        }
+        // В многословной группе сохраняем позиции, не перебирая все сочетания форм.
+        let positions = original
+            .iter()
+            .map(|term| match corrections.get(term) {
+                Some(variants) => variants
+                    .iter()
+                    .map(|word| wildcard_query_to_regex_str(word))
+                    .collect::<Vec<_>>()
+                    .join("|"),
+                None => wildcard_query_to_regex_str(term),
+            })
+            .collect();
+        vec![Box::new(RegexPhraseQuery::new(self.text, positions))]
     }
 
     fn corrections(
