@@ -2,9 +2,13 @@
 
 pub mod hybrid;
 mod synonyms;
+mod typos;
 pub use synonyms::Synonyms;
 
-use std::{collections::HashSet, sync::Arc};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::Arc,
+};
 
 use anyhow::Context;
 use chrono::{DateTime, Utc};
@@ -53,6 +57,7 @@ pub enum SearchMode {
 #[derive(Clone)]
 pub struct ArticleIndex {
     searcher: Searcher,
+    vocabulary: Arc<typos::Vocabulary>,
     mode: SearchMode,
     text: Field,
     id: Field,
@@ -87,7 +92,9 @@ impl ArticleIndex {
         // а для кириллицы этот предел легко достигнуть обычным словом.
         index.tokenizers().register("article_words", snowball());
         let mut writer = index.writer_with_num_threads(1, 32_000_000)?;
+        let mut vocabulary = typos::Builder::default();
         for article in articles {
+            vocabulary.add(article.search_text);
             let mut doc = TantivyDocument::new();
             doc.add_text(text, article.search_text);
             doc.add_i64(id, article.id);
@@ -104,6 +111,7 @@ impl ArticleIndex {
         let reader: tantivy::IndexReader = reader;
         Ok(Self {
             searcher: reader.searcher(),
+            vocabulary: Arc::new(vocabulary.finish()),
             mode,
             text,
             id,
@@ -120,6 +128,15 @@ impl ArticleIndex {
         if limit == 0 {
             return Ok(Vec::new());
         }
+        let hits = self.search(query, limit, false)?;
+        if hits.is_empty() {
+            self.search(query, limit, true)
+        } else {
+            Ok(hits)
+        }
+    }
+
+    fn search(&self, query: &str, limit: usize, retry: bool) -> anyhow::Result<Vec<Hit>> {
         let mut analyzer = self.searcher.index().tokenizer_for_field(self.text)?;
         let synonyms = match &self.mode {
             SearchMode::Legacy => None,
@@ -129,6 +146,15 @@ impl ArticleIndex {
             .and_then(|_| split_question_prefix(query))
             .unwrap_or(("", query));
         let terms = analyze(&mut analyzer, content);
+        let corrections = if retry {
+            let corrections = self.corrections(content, &mut analyzer)?;
+            if corrections.is_empty() {
+                return Ok(Vec::new());
+            }
+            corrections
+        } else {
+            HashMap::new()
+        };
         let groups = match synonyms {
             None => terms
                 .iter()
@@ -150,7 +176,11 @@ impl ArticleIndex {
                 continue;
             }
             let query = self.term_or_phrase_query(original);
-            let query: Box<dyn Query> = if alternatives.is_empty() {
+            let corrected = match original {
+                [word] => corrections.get(word).map_or(&[][..], Vec::as_slice),
+                _ => &[],
+            };
+            let query: Box<dyn Query> = if alternatives.is_empty() && corrected.is_empty() {
                 query
             } else {
                 let variants = std::iter::once(query)
@@ -158,6 +188,11 @@ impl ArticleIndex {
                         Box::new(BoostQuery::new(self.term_or_phrase_query(words), 0.5))
                             as Box<dyn Query>
                     }))
+                    .chain(
+                        corrected
+                            .iter()
+                            .map(|word| self.term_or_phrase_query(std::slice::from_ref(word))),
+                    )
                     .collect();
                 Box::new(DisjunctionMaxQuery::new(variants))
             };
@@ -207,6 +242,40 @@ impl ArticleIndex {
                 })
             })
             .collect()
+    }
+
+    fn corrections(
+        &self,
+        content: &str,
+        analyzer: &mut TextAnalyzer,
+    ) -> anyhow::Result<HashMap<String, Terms>> {
+        let mut corrections = HashMap::<String, Terms>::new();
+        let mut checked = HashSet::new();
+        let mut tokenizer = SimpleTokenizer::default();
+        let mut stream = tokenizer.token_stream(content);
+        while let Some(token) = stream.next() {
+            if !checked.insert(token.text.to_lowercase()) {
+                continue;
+            }
+            let terms = analyze(analyzer, &token.text);
+            let [term] = terms.as_slice() else { continue };
+            if self
+                .searcher
+                .doc_freq(&Term::from_field_text(self.text, term))?
+                != 0
+            {
+                continue;
+            }
+            for candidate in self.vocabulary.candidates(&token.text) {
+                for corrected in analyze(analyzer, candidate) {
+                    let variants = corrections.entry(term.clone()).or_default();
+                    if !variants.contains(&corrected) {
+                        variants.push(corrected);
+                    }
+                }
+            }
+        }
+        Ok(corrections)
     }
 
     fn term_or_phrase_query(&self, words: &[String]) -> Box<dyn Query> {
