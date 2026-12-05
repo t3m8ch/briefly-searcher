@@ -34,21 +34,25 @@ impl SearchSettings {
     async fn load(self) -> anyhow::Result<SearchMode> {
         match self.mode.as_str() {
             "legacy" => Ok(SearchMode::Legacy),
-            "ruwordnet" => {
-                let path = PathBuf::from(
-                    self.ruwordnet_db
-                        .filter(|p| !p.is_empty())
-                        .context("SEARCH_MODE=ruwordnet требует RUWORDNET_DB")?,
-                );
+            "ruwordnet" | "ruwordnet-tuned" => {
+                let path =
+                    PathBuf::from(self.ruwordnet_db.filter(|p| !p.is_empty()).with_context(
+                        || format!("SEARCH_MODE={} требует RUWORDNET_DB", self.mode),
+                    )?);
                 let started = Instant::now();
-                let synonyms =
-                    tokio::task::spawn_blocking(move || Synonyms::load_sqlite(&path)).await??;
+                let synonyms = Arc::new(
+                    tokio::task::spawn_blocking(move || Synonyms::load_sqlite(&path)).await??,
+                );
                 tracing::info!(
-                    mode = "ruwordnet",
+                    mode = %self.mode,
                     elapsed_ms = started.elapsed().as_millis(),
                     "словарь поиска готов"
                 );
-                Ok(SearchMode::RuWordNet(Arc::new(synonyms)))
+                Ok(if self.mode == "ruwordnet-tuned" {
+                    SearchMode::RuWordNetTuned(synonyms)
+                } else {
+                    SearchMode::RuWordNet(synonyms)
+                })
             }
             other => anyhow::bail!("неизвестный SEARCH_MODE: {other}"),
         }
@@ -209,6 +213,7 @@ impl IndexSnapshot {
         let mode_name = match &mode {
             SearchMode::Legacy => "legacy",
             SearchMode::RuWordNet(_) => "ruwordnet",
+            SearchMode::RuWordNetTuned(_) => "ruwordnet-tuned",
         };
         let index = ArticleIndex::build_with_mode(
             articles.iter().map(|article| IndexArticle {

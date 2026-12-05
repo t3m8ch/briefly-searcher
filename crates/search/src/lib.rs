@@ -1,5 +1,6 @@
 //! Поиск по снимку готовых статей, без доступа к PostgreSQL или Telegram.
 
+mod bm25;
 mod synonyms;
 pub use synonyms::Synonyms;
 
@@ -38,6 +39,7 @@ pub struct Hit {
 pub enum SearchMode {
     Legacy,
     RuWordNet(Arc<Synonyms>),
+    RuWordNetTuned(Arc<Synonyms>),
 }
 
 #[derive(Clone)]
@@ -65,7 +67,9 @@ impl ArticleIndex {
                 .set_tokenizer("article_words")
                 .set_index_option(match &mode {
                     SearchMode::Legacy => IndexRecordOption::WithFreqs,
-                    SearchMode::RuWordNet(_) => IndexRecordOption::WithFreqsAndPositions,
+                    SearchMode::RuWordNet(_) | SearchMode::RuWordNetTuned(_) => {
+                        IndexRecordOption::WithFreqsAndPositions
+                    }
                 }),
         );
         let text = schema.add_text_field("search_text", text_options);
@@ -117,7 +121,9 @@ impl ArticleIndex {
         let mut analyzer = self.searcher.index().tokenizer_for_field(self.text)?;
         let synonyms = match &self.mode {
             SearchMode::Legacy => None,
-            SearchMode::RuWordNet(synonyms) => Some(synonyms),
+            SearchMode::RuWordNet(synonyms) | SearchMode::RuWordNetTuned(synonyms) => {
+                Some(synonyms)
+            }
         };
         let (prefix, content) = synonyms
             .and_then(|_| split_question_prefix(query))
@@ -178,8 +184,17 @@ impl ArticleIndex {
             }
         }
         let query = BooleanQuery::new(optional);
-        self.searcher
-            .search(&query, &TopDocs::with_limit(limit).order_by_score())?
+        let collector = TopDocs::with_limit(limit).order_by_score();
+        let ranked = if matches!(self.mode, SearchMode::RuWordNetTuned(_)) && !prefix.is_empty() {
+            self.searcher.search_with_statistics_provider(
+                &query,
+                &collector,
+                &bm25::QuestionBm25(&self.searcher),
+            )?
+        } else {
+            self.searcher.search(&query, &collector)?
+        };
+        ranked
             .into_iter()
             .map(|(_, address)| {
                 let doc: TantivyDocument = self.searcher.doc(address)?;

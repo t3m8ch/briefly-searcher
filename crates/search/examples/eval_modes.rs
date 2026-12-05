@@ -1,4 +1,4 @@
-//! Evaluate both application search modes on one frozen article snapshot.
+//! Compare application search modes on one frozen article snapshot.
 use anyhow::{Context, Result};
 use briefly_searcher_search::{Article, ArticleIndex, SearchMode, Synonyms};
 use chrono::{DateTime, Utc};
@@ -12,7 +12,13 @@ use std::{
 
 fn main() -> Result<()> {
     let mut args = std::env::args().skip(1);
-    let snapshot = args.next().context("missing snapshot path")?;
+    let first = args.next().context("missing snapshot path")?;
+    let tuned = first == "--bm25";
+    let snapshot = if tuned {
+        args.next().context("missing snapshot path")?
+    } else {
+        first
+    };
     let dictionary = args.next().context("missing RuWordNet path")?;
     let queries: Vec<_> = args.collect();
     let docs = BufReader::new(File::open(snapshot)?)
@@ -26,10 +32,13 @@ fn main() -> Result<()> {
     let synonyms = Arc::new(Synonyms::load_sqlite(Path::new(&dictionary))?);
     let dictionary_ms = start.elapsed().as_millis();
     let mut runs = serde_json::Map::new();
-    for (name, mode) in [
-        ("legacy", SearchMode::Legacy),
-        ("ruwordnet", SearchMode::RuWordNet(synonyms)),
-    ] {
+    let mut modes = vec![("ruwordnet", SearchMode::RuWordNet(synonyms.clone()))];
+    if tuned {
+        modes.push(("ruwordnet-tuned", SearchMode::RuWordNetTuned(synonyms)));
+    } else {
+        modes.insert(0, ("legacy", SearchMode::Legacy));
+    }
+    for (name, mode) in modes {
         let start = Instant::now();
         let index = ArticleIndex::build_with_mode(
             docs.iter().map(|(id, date, text)| Article {
