@@ -6,6 +6,11 @@ publish.workspace = true
 
 [dependencies]
 anyhow.workspace = true
+tokio = { workspace = true, features = ["sync"] }
+tracing.workspace = true
+sha2 = "0.10"
+fastembed = { version = "=7.8.0", default-features = false, features = ["ort-load-dynamic", "fancy-regex"] }
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["cuda", "load-dynamic"] }
 chrono.workspace = true
 tantivy.workspace = true
 rusqlite = { version = "0.39", default-features = false, features = ["bundled"] }

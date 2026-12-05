@@ -1,5 +1,6 @@
 //! Поиск по снимку готовых статей, без доступа к PostgreSQL или Telegram.
 
+pub mod hybrid;
 mod synonyms;
 pub use synonyms::Synonyms;
 
@@ -28,6 +29,7 @@ pub struct Article<'a> {
     pub published_at: DateTime<Utc>,
 }
 
+#[derive(Clone)]
 pub struct Hit {
     pub id: i64,
     pub label: String,
