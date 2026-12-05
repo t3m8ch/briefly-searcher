@@ -9,7 +9,9 @@ use std::time::Instant;
 use crate::TelegramChannel;
 
 use briefly_searcher_normalizer::ArticleStatus;
-use briefly_searcher_search::hybrid::{self, Embedder, Hybrid, HybridIndex, ModelPaths, Reranker};
+use briefly_searcher_search::hybrid::{
+    Embedder, Hybrid, HybridArticle, HybridIndex, ModelPaths, Reranker,
+};
 use briefly_searcher_search::{Article as IndexArticle, ArticleIndex, SearchMode, Synonyms};
 use briefly_searcher_storage::{Storage, decode_article_status};
 use chrono::{DateTime, Utc};
@@ -70,11 +72,7 @@ impl SearchSettings {
                 if self.mode == "ruwordnet" {
                     return Ok(WebMode::Lexical(SearchMode::RuWordNet(synonyms)));
                 }
-                let cache = PathBuf::from(
-                    self.cache
-                        .filter(|p| !p.is_empty())
-                        .context("SEARCH_MODE=hybrid требует SEARCH_EMBEDDING_CACHE")?,
-                );
+                let cache = self.cache.filter(|p| !p.is_empty()).map(PathBuf::from);
                 let hybrid = tokio::task::spawn_blocking(move || {
                     if let Some(models) = models.0 {
                         let (e5, bge) = models
@@ -270,7 +268,10 @@ impl IndexSnapshot {
         }
         let snapshot = Self::from_publication(id, articles, parts, mode).await?;
         // Embedding a new publication can take several ticks. Never publish a superseded build.
-        Ok((publication_id(storage).await? == id).then_some(snapshot))
+        if matches!(mode, WebMode::Hybrid(..)) && publication_id(storage).await? != id {
+            return Ok(None);
+        }
+        Ok(Some(snapshot))
     }
 
     async fn from_publication(
@@ -302,7 +303,7 @@ impl IndexSnapshot {
             WebMode::Hybrid(synonyms, hybrid) => {
                 let docs = articles
                     .iter()
-                    .map(|doc| hybrid::document(doc.as_index_article()))
+                    .map(|doc| HybridArticle::from(doc.as_index_article()))
                     .collect();
                 let index = hybrid.snapshot(Arc::clone(synonyms), docs).await?;
                 ("hybrid", PublishedIndex::Hybrid(index), articles)
@@ -403,7 +404,7 @@ async fn search(
         let query = query.to_owned();
         let snapshot = Arc::clone(&search.current.read().unwrap());
         let hits = match &snapshot.index {
-            PublishedIndex::Hybrid(index) => index.find(&query, true).await?,
+            PublishedIndex::Hybrid(index) => index.find(&query).await?,
             PublishedIndex::Lexical(index) => {
                 let index = index.clone();
                 tokio::task::spawn_blocking(move || index.find(&query)).await??

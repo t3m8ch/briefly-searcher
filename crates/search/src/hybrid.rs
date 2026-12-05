@@ -5,7 +5,7 @@ mod models;
 
 pub use models::ModelPaths;
 
-use crate::{Article, ArticleIndex, Hit, SearchMode, Synonyms, preview};
+use crate::{Article, ArticleIndex, Hit, SearchMode, Synonyms};
 use anyhow::{Context, ensure};
 use std::{
     collections::{HashMap, HashSet},
@@ -22,6 +22,7 @@ const RERANK: usize = 30;
 const RESULTS: usize = 20;
 const WAIT: Duration = Duration::from_millis(100);
 const EMBED_TIMEOUT: Duration = Duration::from_millis(400);
+const PASSAGE_TIMEOUT: Duration = Duration::from_secs(5);
 const RERANK_TIMEOUT: Duration = Duration::from_millis(1200);
 
 /// Accepts E5 inputs including their query/passage prefixes; outputs unit vectors.
@@ -37,29 +38,37 @@ pub trait Reranker: Send {
 }
 
 pub struct Hybrid {
-    cache_path: PathBuf,
-    e5: Option<Mutex<Box<dyn Embedder>>>,
+    cache: cache::Cache,
+    e5: Option<EmbeddingModel>,
     bge: Option<Mutex<Box<dyn Reranker>>>,
     gpu: Arc<Semaphore>,
     waiters: Semaphore,
 }
 
+struct EmbeddingModel {
+    revision: String,
+    model: Mutex<Box<dyn Embedder>>,
+}
+
 impl Hybrid {
     pub fn new(
-        cache_path: PathBuf,
+        cache_path: Option<PathBuf>,
         e5: Option<Box<dyn Embedder>>,
         bge: Option<Box<dyn Reranker>>,
     ) -> Self {
         Self {
-            cache_path,
-            e5: e5.map(Mutex::new),
+            cache: cache::Cache::new(cache_path),
+            e5: e5.map(|model| EmbeddingModel {
+                revision: model.revision().to_owned(),
+                model: Mutex::new(model),
+            }),
             bge: bge.map(Mutex::new),
             gpu: Arc::new(Semaphore::new(1)),
             waiters: Semaphore::new(4),
         }
     }
 
-    pub fn load(cache_path: PathBuf, paths: ModelPaths) -> Self {
+    pub fn load(cache_path: Option<PathBuf>, paths: ModelPaths) -> Self {
         let (e5, bge) = models::load(paths);
         Self::new(cache_path, e5, bge)
     }
@@ -68,16 +77,16 @@ impl Hybrid {
     pub async fn snapshot(
         self: &Arc<Self>,
         synonyms: Arc<Synonyms>,
-        articles: Vec<(Hit, String)>,
+        articles: Vec<HybridArticle>,
     ) -> anyhow::Result<HybridIndex> {
         let settings = Arc::clone(self);
         let (lexical, docs) = spawn_blocking(move || {
             let lexical = ArticleIndex::build_with_mode(
-                articles.iter().map(|(hit, text)| Article {
-                    id: hit.id,
-                    title: None,
-                    search_text: text,
-                    published_at: hit.published_at,
+                articles.iter().map(|doc| Article {
+                    id: doc.hit.id,
+                    title: Some(&doc.hit.label),
+                    search_text: &doc.text,
+                    published_at: doc.hit.published_at,
                 }),
                 SearchMode::RuWordNet(synonyms),
             )?;
@@ -89,7 +98,7 @@ impl Hybrid {
             let input = Arc::clone(&docs);
             let model = Arc::clone(&settings);
             let executor = tokio::runtime::Handle::current();
-            match spawn_blocking(move || cache::vectors(&model, &input, &executor)).await? {
+            match spawn_blocking(move || model.build_vectors(&input, &executor)).await? {
                 Ok(vectors) => Some(vectors),
                 Err(error) => {
                     tracing::warn!(stage = "snapshot", fallback = "ruwordnet", %error, "гибридный поиск недоступен");
@@ -102,7 +111,7 @@ impl Hybrid {
         let by_id = docs
             .iter()
             .enumerate()
-            .map(|(i, (hit, _))| (hit.id, i))
+            .map(|(i, doc)| (doc.hit.id, i))
             .collect();
         Ok(HybridIndex {
             settings,
@@ -114,11 +123,32 @@ impl Hybrid {
             }),
         })
     }
+
+    fn build_vectors(
+        self: &Arc<Self>,
+        docs: &[HybridArticle],
+        executor: &tokio::runtime::Handle,
+    ) -> anyhow::Result<Vec<Vec<f32>>> {
+        let revision = self.e5.as_ref().context("нет модели E5")?.revision.clone();
+        self.cache.vectors(&revision, docs, |input| {
+            let input = input.to_vec();
+            executor.block_on(self.infer("passages", PASSAGE_TIMEOUT, move |settings| {
+                settings
+                    .e5
+                    .as_ref()
+                    .unwrap()
+                    .model
+                    .lock()
+                    .unwrap()
+                    .embed(&input)
+            }))
+        })
+    }
 }
 
 struct Snapshot {
     lexical: ArticleIndex,
-    docs: Arc<Vec<(Hit, String)>>,
+    docs: Arc<Vec<HybridArticle>>,
     by_id: HashMap<i64, usize>,
     dense: Option<Vec<Vec<f32>>>,
 }
@@ -134,24 +164,36 @@ impl HybridIndex {
         self.settings.e5.is_some() && self.data.dense.is_none()
     }
 
-    /// Returns results from one immutable snapshot. With `rerank=false`, returns RRF for evaluation.
-    pub async fn find(&self, query: &str, rerank: bool) -> anyhow::Result<Vec<Hit>> {
+    /// Returns results from one immutable snapshot.
+    pub async fn find(&self, query: &str) -> anyhow::Result<Vec<Hit>> {
         let started = Instant::now();
         let query = Arc::<str>::from(query);
         let lexical = {
             let data = Arc::clone(&self.data);
             let query = Arc::clone(&query);
-            async move { spawn_blocking(move || data.lexical.find_with_limit(&query, RETRIEVE)).await? }
+            async move {
+                let start = Instant::now();
+                let hits =
+                    spawn_blocking(move || data.lexical.find_with_limit(&query, RETRIEVE)).await?;
+                tracing::debug!(
+                    stage = "lexical",
+                    retrieval_ms = start.elapsed().as_millis(),
+                    "поиск кандидатов"
+                );
+                hits
+            }
         };
         let dense = async {
             ensure!(self.data.dense.is_some(), "нет векторов снимка");
             let query = Arc::clone(&query);
             let vector = self
+                .settings
                 .infer("e5", EMBED_TIMEOUT, move |settings| {
                     let mut vectors = settings
                         .e5
                         .as_ref()
                         .context("нет модели E5")?
+                        .model
                         .lock()
                         .unwrap()
                         .embed(&[format!("query: {query}")])?;
@@ -163,30 +205,35 @@ impl HybridIndex {
                 })
                 .await?;
             let data = Arc::clone(&self.data);
-            Ok::<_, anyhow::Error>(
-                spawn_blocking(move || {
-                    let mut ranked: Vec<_> = data
-                        .docs
-                        .iter()
-                        .zip(data.dense.as_ref().unwrap())
-                        .map(|((hit, _), v)| {
-                            (
-                                hit.id,
-                                v.iter().zip(&vector).map(|(a, b)| a * b).sum::<f32>(),
-                            )
-                        })
-                        .collect();
-                    let compare =
-                        |a: &(i64, f32), b: &(i64, f32)| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0));
-                    if ranked.len() > RETRIEVE {
-                        ranked.select_nth_unstable_by(RETRIEVE, compare);
-                        ranked.truncate(RETRIEVE);
-                    }
-                    ranked.sort_unstable_by(compare);
-                    ranked.into_iter().map(|(id, _)| id).collect::<Vec<_>>()
-                })
-                .await?,
-            )
+            let start = Instant::now();
+            let ids = spawn_blocking(move || {
+                let mut ranked: Vec<_> = data
+                    .docs
+                    .iter()
+                    .zip(data.dense.as_ref().unwrap())
+                    .map(|(doc, v)| {
+                        (
+                            doc.hit.id,
+                            v.iter().zip(&vector).map(|(a, b)| a * b).sum::<f32>(),
+                        )
+                    })
+                    .collect();
+                let compare =
+                    |a: &(i64, f32), b: &(i64, f32)| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0));
+                if ranked.len() > RETRIEVE {
+                    ranked.select_nth_unstable_by(RETRIEVE, compare);
+                    ranked.truncate(RETRIEVE);
+                }
+                ranked.sort_unstable_by(compare);
+                ranked.into_iter().map(|(id, _)| id).collect::<Vec<_>>()
+            })
+            .await?;
+            tracing::debug!(
+                stage = "cosine",
+                retrieval_ms = start.elapsed().as_millis(),
+                "поиск кандидатов"
+            );
+            Ok::<_, anyhow::Error>(ids)
         };
         let (lexical, dense) = tokio::join!(lexical, dense);
         let lexical: Vec<_> = lexical?.into_iter().map(|hit| hit.id).collect();
@@ -203,27 +250,28 @@ impl HybridIndex {
             }
         };
         let mut ids = fuse(&query, &lexical, dense);
-        if rerank && !ids.is_empty() {
+        if !ids.is_empty() {
             let result = if self.settings.bge.is_some() {
                 let texts: Vec<_> = ids
                     .iter()
-                    .map(|id| self.data.docs[self.data.by_id[id]].1.clone())
+                    .map(|id| self.data.docs[self.data.by_id[id]].text.clone())
                     .collect();
-                self.infer("bge", RERANK_TIMEOUT, move |settings| {
-                    let scores = settings
-                        .bge
-                        .as_ref()
-                        .unwrap()
-                        .lock()
-                        .unwrap()
-                        .logits(&query, &texts)?;
-                    ensure!(
-                        scores.len() == texts.len() && scores.iter().all(|s| s.is_finite()),
-                        "некорректные логиты BGE"
-                    );
-                    Ok(scores)
-                })
-                .await
+                self.settings
+                    .infer("bge", RERANK_TIMEOUT, move |settings| {
+                        let scores = settings
+                            .bge
+                            .as_ref()
+                            .unwrap()
+                            .lock()
+                            .unwrap()
+                            .logits(&query, &texts)?;
+                        ensure!(
+                            scores.len() == texts.len() && scores.iter().all(|s| s.is_finite()),
+                            "некорректные логиты BGE"
+                        );
+                        Ok(scores)
+                    })
+                    .await
             } else {
                 Err(anyhow::anyhow!("нет модели BGE"))
             };
@@ -245,58 +293,86 @@ impl HybridIndex {
     fn hits(&self, ids: Vec<i64>) -> Vec<Hit> {
         ids.into_iter()
             .take(RESULTS)
-            .map(|id| self.data.docs[self.data.by_id[&id]].0.clone())
+            .map(|id| self.data.docs[self.data.by_id[&id]].hit.clone())
             .collect()
     }
+}
 
+impl Hybrid {
     async fn infer<T: Send + 'static>(
-        &self,
+        self: &Arc<Self>,
         stage: &'static str,
         budget: Duration,
         run: impl FnOnce(&Hybrid) -> anyhow::Result<T> + Send + 'static,
     ) -> anyhow::Result<T> {
         let start = Instant::now();
-        let waiter = self
-            .settings
-            .waiters
-            .try_acquire()
-            .context("очередь GPU заполнена")?;
-        let permit = timeout(WAIT, self.settings.gpu.clone().acquire_owned()).await;
-        drop(waiter);
-        tracing::debug!(stage, wait_ms = start.elapsed().as_millis(), "ожидание GPU");
-        let permit = permit.context("истекло ожидание GPU")??;
-        let settings = Arc::clone(&self.settings);
-        let task = spawn_blocking(move || {
-            // Keep the slot until native inference actually finishes, even after HTTP timeout.
-            let _permit = permit;
-            let started = Instant::now();
-            let result = run(&settings);
-            tracing::debug!(
-                stage,
-                inference_ms = started.elapsed().as_millis(),
-                "инференс завершился"
-            );
-            result
+        let permit = async {
+            let _waiter = self
+                .waiters
+                .try_acquire()
+                .context("очередь GPU заполнена")?;
+            Ok::<_, anyhow::Error>(
+                timeout(WAIT, self.gpu.clone().acquire_owned())
+                    .await
+                    .context("истекло ожидание GPU")??,
+            )
+        }
+        .await;
+        tracing::debug!(
+            stage,
+            wait_ms = start.elapsed().as_millis(),
+            acquired = permit.is_ok(),
+            "ожидание GPU"
+        );
+        let permit = permit?;
+        let settings = Arc::clone(self);
+        let span = tracing::Span::current();
+        let started = Instant::now();
+        let mut task = spawn_blocking(move || {
+            span.in_scope(|| {
+                // Keep the slot until native inference actually finishes, even after HTTP timeout.
+                let _permit = permit;
+                let started = Instant::now();
+                let result = run(&settings);
+                tracing::debug!(
+                    stage,
+                    inference_ms = started.elapsed().as_millis(),
+                    "инференс завершился"
+                );
+                result
+            })
         });
-        timeout(budget, task)
-            .await
-            .context("истекло время инференса")??
+        match timeout(budget, &mut task).await {
+            Ok(result) => result?,
+            Err(error) => {
+                task.abort(); // Cancels a queued task, not a native call already running.
+                tracing::debug!(
+                    stage,
+                    inference_ms = started.elapsed().as_millis(),
+                    "таймаут инференса"
+                );
+                Err(error).context("истекло время инференса")
+            }
+        }
     }
 }
 
-pub fn document(article: Article<'_>) -> (Hit, String) {
-    let label = article
-        .title
-        .filter(|title| !title.trim().is_empty())
-        .map_or_else(|| preview(article.search_text), str::to_owned);
-    (
-        Hit {
-            id: article.id,
-            label,
-            published_at: article.published_at,
-        },
-        article.search_text.to_owned(),
-    )
+pub struct HybridArticle {
+    hit: Hit,
+    text: String,
+}
+
+impl From<Article<'_>> for HybridArticle {
+    fn from(article: Article<'_>) -> Self {
+        Self {
+            hit: Hit {
+                id: article.id,
+                label: article.label(),
+                published_at: article.published_at,
+            },
+            text: article.search_text.to_owned(),
+        }
+    }
 }
 
 fn valid(vector: &[f32]) -> bool {

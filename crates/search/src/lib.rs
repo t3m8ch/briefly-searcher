@@ -29,6 +29,14 @@ pub struct Article<'a> {
     pub published_at: DateTime<Utc>,
 }
 
+impl Article<'_> {
+    fn label(&self) -> String {
+        self.title
+            .filter(|title| !title.trim().is_empty())
+            .map_or_else(|| preview(self.search_text), str::to_owned)
+    }
+}
+
 #[derive(Clone)]
 pub struct Hit {
     pub id: i64,
@@ -80,14 +88,10 @@ impl ArticleIndex {
         index.tokenizers().register("article_words", snowball());
         let mut writer = index.writer_with_num_threads(1, 32_000_000)?;
         for article in articles {
-            let label_text = article
-                .title
-                .filter(|title| !title.trim().is_empty())
-                .map_or_else(|| preview(article.search_text), str::to_owned);
             let mut doc = TantivyDocument::new();
             doc.add_text(text, article.search_text);
             doc.add_i64(id, article.id);
-            doc.add_text(label, label_text);
+            doc.add_text(label, article.label());
             doc.add_i64(published_at, article.published_at.timestamp_micros());
             writer.add_document(doc)?;
         }
