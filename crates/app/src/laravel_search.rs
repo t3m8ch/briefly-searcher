@@ -3,12 +3,13 @@
 use std::{collections::HashMap, path::PathBuf};
 
 use anyhow::Context;
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, Mutex, RwLock};
 use std::time::Instant;
 
 use crate::TelegramChannel;
 
 use briefly_searcher_normalizer::ArticleStatus;
+use briefly_searcher_search::hybrid::{self, Embedder, Hybrid, HybridIndex, ModelPaths, Reranker};
 use briefly_searcher_search::{Article as IndexArticle, ArticleIndex, SearchMode, Synonyms};
 use briefly_searcher_storage::{Storage, decode_article_status};
 use chrono::{DateTime, Utc};
@@ -28,18 +29,35 @@ struct SearchSettings {
     mode: String,
     #[env("RUWORDNET_DB")]
     ruwordnet_db: Option<String>,
+    #[env("SEARCH_E5_DIR")]
+    e5: Option<String>,
+    #[env("SEARCH_BGE_DIR")]
+    bge: Option<String>,
+    #[env("SEARCH_ORT_LIB")]
+    runtime: Option<String>,
+    #[env("SEARCH_EMBEDDING_CACHE")]
+    cache: Option<String>,
 }
 
+enum WebMode {
+    Lexical(SearchMode),
+    Hybrid(Arc<Synonyms>, Arc<Hybrid>),
+}
+
+#[derive(Clone, Default)]
+struct InferenceOverride(Option<Arc<Mutex<Option<Models>>>>);
+
+type Models = (Box<dyn Embedder>, Box<dyn Reranker>);
+
 impl SearchSettings {
-    async fn load(self) -> anyhow::Result<SearchMode> {
+    async fn load(self, models: InferenceOverride) -> anyhow::Result<WebMode> {
         match self.mode.as_str() {
-            "legacy" => Ok(SearchMode::Legacy),
-            "ruwordnet" => {
-                let path = PathBuf::from(
-                    self.ruwordnet_db
-                        .filter(|p| !p.is_empty())
-                        .context("SEARCH_MODE=ruwordnet требует RUWORDNET_DB")?,
-                );
+            "legacy" => Ok(WebMode::Lexical(SearchMode::Legacy)),
+            "ruwordnet" | "hybrid" => {
+                let path =
+                    PathBuf::from(self.ruwordnet_db.filter(|p| !p.is_empty()).with_context(
+                        || format!("SEARCH_MODE={} требует RUWORDNET_DB", self.mode),
+                    )?);
                 let started = Instant::now();
                 let synonyms =
                     tokio::task::spawn_blocking(move || Synonyms::load_sqlite(&path)).await??;
@@ -48,7 +66,35 @@ impl SearchSettings {
                     elapsed_ms = started.elapsed().as_millis(),
                     "словарь поиска готов"
                 );
-                Ok(SearchMode::RuWordNet(Arc::new(synonyms)))
+                let synonyms = Arc::new(synonyms);
+                if self.mode == "ruwordnet" {
+                    return Ok(WebMode::Lexical(SearchMode::RuWordNet(synonyms)));
+                }
+                let cache = PathBuf::from(
+                    self.cache
+                        .filter(|p| !p.is_empty())
+                        .context("SEARCH_MODE=hybrid требует SEARCH_EMBEDDING_CACHE")?,
+                );
+                let hybrid = tokio::task::spawn_blocking(move || {
+                    if let Some(models) = models.0 {
+                        let (e5, bge) = models
+                            .lock()
+                            .unwrap()
+                            .take()
+                            .context("инференс уже инициализирован")?;
+                        return Ok::<_, anyhow::Error>(Hybrid::new(cache, Some(e5), Some(bge)));
+                    }
+                    Ok(Hybrid::load(
+                        cache,
+                        ModelPaths {
+                            e5: self.e5.map(Into::into),
+                            bge: self.bge.map(Into::into),
+                            runtime: self.runtime.map(Into::into),
+                        },
+                    ))
+                })
+                .await??;
+                Ok(WebMode::Hybrid(synonyms, Arc::new(hybrid)))
             }
             other => anyhow::bail!("неизвестный SEARCH_MODE: {other}"),
         }
@@ -58,11 +104,28 @@ impl SearchSettings {
 /// Регистрирует маршруты и индекс; индекс прогревается только для веб-процесса.
 pub struct SearchWeb {
     serving: bool,
+    inference: InferenceOverride,
 }
 
 impl SearchWeb {
     pub fn new(serving: bool) -> Self {
-        Self { serving }
+        Self {
+            serving,
+            inference: InferenceOverride::default(),
+        }
+    }
+
+    /// Supplies local inference adapters instead of loading ONNX models at boot.
+    pub fn with_hybrid_models(
+        mut self,
+        e5: impl Embedder + 'static,
+        bge: impl Reranker + 'static,
+    ) -> Self {
+        self.inference = InferenceOverride(Some(Arc::new(Mutex::new(Some((
+            Box::new(e5),
+            Box::new(bge),
+        ))))));
+        self
     }
 }
 
@@ -74,7 +137,13 @@ impl ServiceProvider for SearchWeb {
 
     fn register(&self, app: &mut Registrar) {
         crate::register_views(app);
-        app.singleton(|app| SearchIndex::warm(app.config().section::<SearchSettings>().clone()));
+        let inference = self.inference.clone();
+        app.singleton(move |app| {
+            SearchIndex::warm(
+                app.config().section::<SearchSettings>().clone(),
+                inference.clone(),
+            )
+        });
         if self.serving {
             app.ticks()
                 .every(5.seconds(), refresh_index)
@@ -114,15 +183,21 @@ struct Post {
 
 struct SearchIndex {
     storage: Storage,
-    mode: SearchMode,
+    mode: WebMode,
+    refresh: tokio::sync::Mutex<()>,
     current: RwLock<Arc<IndexSnapshot>>,
 }
 
 struct IndexSnapshot {
     publication_id: Option<i64>,
-    index: ArticleIndex,
+    index: PublishedIndex,
     articles: HashMap<i64, ReadableArticle>,
     parts: HashMap<i64, Vec<ArticlePart>>,
+}
+
+enum PublishedIndex {
+    Lexical(ArticleIndex),
+    Hybrid(HybridIndex),
 }
 
 struct ReadableArticle {
@@ -139,8 +214,8 @@ struct ArticlePart {
 }
 
 impl SearchIndex {
-    async fn warm(settings: SearchSettings) -> laravel::Result<Self> {
-        let mode = settings.load().await?;
+    async fn warm(settings: SearchSettings, inference: InferenceOverride) -> laravel::Result<Self> {
+        let mode = settings.load(inference).await?;
         let pool = default_connection_for::<Postgres>()?.native_pool().await?;
         let storage = Storage::from_pool(pool);
         loop {
@@ -149,6 +224,7 @@ impl SearchIndex {
                 return Ok(Self {
                     storage,
                     mode,
+                    refresh: tokio::sync::Mutex::new(()),
                     current: RwLock::new(Arc::new(snapshot)),
                 });
             }
@@ -160,7 +236,7 @@ impl IndexSnapshot {
     async fn build(
         storage: &Storage,
         id: Option<i64>,
-        mode: &SearchMode,
+        mode: &WebMode,
     ) -> laravel::Result<Option<Self>> {
         let articles = Article::all().await?;
         let posts = Post::query()
@@ -192,33 +268,46 @@ impl IndexSnapshot {
                 part_no: post.part_no,
             });
         }
-        let mode = mode.clone();
-        Ok(Some(
-            tokio::task::spawn_blocking(move || Self::from_publication(id, articles, parts, mode))
-                .await??,
-        ))
+        let snapshot = Self::from_publication(id, articles, parts, mode).await?;
+        // Embedding a new publication can take several ticks. Never publish a superseded build.
+        Ok((publication_id(storage).await? == id).then_some(snapshot))
     }
 
-    fn from_publication(
+    async fn from_publication(
         publication_id: Option<i64>,
         articles: Vec<ReadableArticle>,
         parts: HashMap<i64, Vec<ArticlePart>>,
-        mode: SearchMode,
+        mode: &WebMode,
     ) -> laravel::Result<Self> {
         let started = Instant::now();
-        let mode_name = match &mode {
-            SearchMode::Legacy => "legacy",
-            SearchMode::RuWordNet(_) => "ruwordnet",
+        let (mode_name, index, articles) = match mode {
+            WebMode::Lexical(mode) => {
+                let mode = mode.clone();
+                let mode_name = match mode {
+                    SearchMode::Legacy => "legacy",
+                    SearchMode::RuWordNet(_) => "ruwordnet",
+                };
+                let (index, articles) = tokio::task::spawn_blocking(move || {
+                    Ok::<_, anyhow::Error>((
+                        ArticleIndex::build_with_mode(
+                            articles.iter().map(ReadableArticle::as_index_article),
+                            mode,
+                        )?,
+                        articles,
+                    ))
+                })
+                .await??;
+                (mode_name, PublishedIndex::Lexical(index), articles)
+            }
+            WebMode::Hybrid(synonyms, hybrid) => {
+                let docs = articles
+                    .iter()
+                    .map(|doc| hybrid::document(doc.as_index_article()))
+                    .collect();
+                let index = hybrid.snapshot(Arc::clone(synonyms), docs).await?;
+                ("hybrid", PublishedIndex::Hybrid(index), articles)
+            }
         };
-        let index = ArticleIndex::build_with_mode(
-            articles.iter().map(|article| IndexArticle {
-                id: article.id,
-                title: article.title.as_deref(),
-                search_text: &article.search_text,
-                published_at: article.published_at,
-            }),
-            mode,
-        )?;
         tracing::info!(
             mode = mode_name,
             articles = articles.len(),
@@ -237,13 +326,32 @@ impl IndexSnapshot {
     }
 }
 
+impl ReadableArticle {
+    fn as_index_article(&self) -> IndexArticle<'_> {
+        IndexArticle {
+            id: self.id,
+            title: self.title.as_deref(),
+            search_text: &self.search_text,
+            published_at: self.published_at,
+        }
+    }
+}
+
 async fn publication_id(storage: &Storage) -> laravel::Result<Option<i64>> {
     Ok(storage.normalization_publication().await?.map(|p| p.id))
 }
 
 async fn refresh_index(search: Inject<SearchIndex>) -> laravel::Result<()> {
+    let Ok(_refresh) = search.refresh.try_lock() else {
+        return Ok(());
+    };
     let id = publication_id(&search.storage).await?;
-    if search.current.read().unwrap().publication_id != id
+    let needs_refresh = {
+        let current = search.current.read().unwrap();
+        current.publication_id != id
+            || matches!(&current.index, PublishedIndex::Hybrid(index) if index.needs_vectors())
+    };
+    if needs_refresh
         && let Some(snapshot) = IndexSnapshot::build(&search.storage, id, &search.mode).await?
     {
         // Запросы держат собственные Arc. Старый индекс освобождается вне замка.
@@ -294,32 +402,33 @@ async fn search(
     } else {
         let query = query.to_owned();
         let snapshot = Arc::clone(&search.current.read().unwrap());
-        tokio::task::spawn_blocking(move || {
-            let hits = snapshot.index.find(&query)?;
-            Ok::<_, laravel::Error>(
-                hits.into_iter()
-                    .map(|hit| ResultRow {
-                        id: hit.id,
-                        parts: snapshot
-                            .parts
-                            .get(&hit.id)
-                            .into_iter()
-                            .flatten()
-                            .map(|part| PartLink {
-                                url: format!("https://t.me/{}/{}", config.name, part.message_id),
-                                label: part.part_no.map_or_else(
-                                    || "Открыть в Telegram".into(),
-                                    |number| format!("Часть {number}"),
-                                ),
-                            })
-                            .collect(),
-                        label: hit.label,
-                        date: hit.published_at.format("%Y-%m-%d").to_string(),
+        let hits = match &snapshot.index {
+            PublishedIndex::Hybrid(index) => index.find(&query, true).await?,
+            PublishedIndex::Lexical(index) => {
+                let index = index.clone();
+                tokio::task::spawn_blocking(move || index.find(&query)).await??
+            }
+        };
+        hits.into_iter()
+            .map(|hit| ResultRow {
+                id: hit.id,
+                parts: snapshot
+                    .parts
+                    .get(&hit.id)
+                    .into_iter()
+                    .flatten()
+                    .map(|part| PartLink {
+                        url: format!("https://t.me/{}/{}", config.name, part.message_id),
+                        label: part.part_no.map_or_else(
+                            || "Открыть в Telegram".into(),
+                            |number| format!("Часть {number}"),
+                        ),
                     })
                     .collect(),
-            )
-        })
-        .await??
+                label: hit.label,
+                date: hit.published_at.format("%Y-%m-%d").to_string(),
+            })
+            .collect()
     };
     Ok(view("briefly::search", SearchPage { query, results }))
 }

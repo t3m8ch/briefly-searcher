@@ -458,3 +458,285 @@ async fn startup_mode_selects_legacy_or_ruwordnet_for_the_same_publication(pool:
         assert_eq!(html.contains(r#"href="/articles/301""#), expected, "{mode}");
     }
 }
+
+mod hybrid {
+    use super::*;
+    use briefly_searcher_search::hybrid::{Embedder, Reranker};
+    use std::sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    };
+
+    struct Embeddings;
+
+    impl Embedder for Embeddings {
+        fn revision(&self) -> &str {
+            "test-e5"
+        }
+
+        fn embed(&mut self, inputs: &[String]) -> anyhow::Result<Vec<Vec<f32>>> {
+            Ok(inputs
+                .iter()
+                .map(|_| {
+                    let mut vector = vec![0.0; 384];
+                    vector[0] = 1.0;
+                    vector
+                })
+                .collect())
+        }
+    }
+
+    #[derive(Default)]
+    struct ScoreState {
+        fail: AtomicBool,
+        candidates: Mutex<Vec<String>>,
+    }
+
+    struct Scores(Arc<ScoreState>);
+
+    impl Reranker for Scores {
+        fn logits(&mut self, _: &str, texts: &[String]) -> anyhow::Result<Vec<f32>> {
+            *self.0.candidates.lock().unwrap() = texts.to_vec();
+            anyhow::ensure!(!self.0.fail.load(Ordering::Relaxed), "inference failed");
+            let mut logits = vec![0.0; texts.len()];
+            logits[texts.len() - 1] = 1.0;
+            Ok(logits)
+        }
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn search_reranks_thirty_unique_articles_and_falls_back_to_rrf(pool: PgPool) {
+        install(&pool).await;
+        let texts: Vec<_> = (1..=40)
+            .map(|id| {
+                (
+                    id,
+                    format!("{} {id}", if id == 30 { "ferry" } else { "ship" }),
+                )
+            })
+            .collect();
+        let docs: Vec<_> = texts
+            .iter()
+            .map(|(id, text)| (*id, text.as_str()))
+            .collect();
+        seed_articles(&pool, &docs).await;
+        let scores = Arc::new(ScoreState::default());
+        let directory = tempfile::tempdir().unwrap();
+        let app = with_models(&pool, &directory, Embeddings, Scores(Arc::clone(&scores)));
+        let response = app.get("/search?q=ferry").await;
+        let reranked = ids(&response.assert_ok().text());
+        let expected: Vec<_> = std::iter::once(30).chain(1..30).collect();
+        assert_eq!(
+            scores
+                .candidates
+                .lock()
+                .unwrap()
+                .iter()
+                .map(|text| text
+                    .split_whitespace()
+                    .last()
+                    .unwrap()
+                    .parse::<i64>()
+                    .unwrap())
+                .collect::<Vec<_>>(),
+            expected
+        );
+        assert_eq!(
+            reranked,
+            std::iter::once(29)
+                .chain(expected.iter().copied())
+                .take(20)
+                .collect::<Vec<_>>()
+        );
+
+        scores.fail.store(true, Ordering::Relaxed);
+        let response = app.get("/search?q=ferry").await;
+        assert_eq!(ids(&response.assert_ok().text()), expected[..20]);
+    }
+
+    struct TrackedEmbeddings {
+        revision: &'static str,
+        passages: Arc<Mutex<Vec<String>>>,
+    }
+
+    impl Embedder for TrackedEmbeddings {
+        fn revision(&self) -> &str {
+            self.revision
+        }
+
+        fn embed(&mut self, inputs: &[String]) -> anyhow::Result<Vec<Vec<f32>>> {
+            inputs
+                .iter()
+                .map(|input| {
+                    let mut vector = vec![0.0; 384];
+                    let word = if let Some(text) = input.strip_prefix("passage: ") {
+                        self.passages.lock().unwrap().push(text.to_owned());
+                        text
+                    } else {
+                        anyhow::ensure!(input != "query: ferry", "query embedding failed");
+                        input.strip_prefix("query: ").unwrap()
+                    };
+                    vector[usize::from(word == "icebreaker")] = 1.0;
+                    Ok(vector)
+                })
+                .collect::<anyhow::Result<Vec<_>>>()
+        }
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn published_snapshot_reuses_unchanged_vectors_and_invalidates_changed_text_and_revision(
+        pool: PgPool,
+    ) {
+        install(&pool).await;
+        for id in 1..=3 {
+            seed_raw_post(&pool, id).await;
+        }
+        publish(&pool, 3, 1, &[(1, "icebreaker"), (2, "ship"), (3, "ferry")]).await;
+        let directory = tempfile::tempdir().unwrap();
+        let passages = Arc::new(Mutex::new(Vec::new()));
+        let scores = Arc::new(ScoreState::default());
+        scores.fail.store(true, Ordering::Relaxed);
+        let app = with_models(
+            &pool,
+            &directory,
+            TrackedEmbeddings {
+                revision: "v1",
+                passages: Arc::clone(&passages),
+            },
+            Scores(Arc::clone(&scores)),
+        );
+        app.boot().await.unwrap();
+        assert_eq!(passages.lock().unwrap().len(), 3);
+        assert_eq!(
+            ids(&app.get("/search?q=icebreaker").await.assert_ok().text())[0],
+            1
+        );
+        // Query inference failure skips RRF and BGE.
+        assert_eq!(
+            ids(&app.get("/search?q=ferry").await.assert_ok().text()),
+            [3]
+        );
+        assert_eq!(passages.lock().unwrap().len(), 3);
+        passages.lock().unwrap().clear();
+
+        publish(&pool, 3, 2, &[(1, "rescue"), (3, "ferry")]).await;
+        app.tick("search:refresh").await.unwrap();
+        assert_eq!(passages.lock().unwrap().as_slice(), ["rescue"]);
+        let result = ids(&app.get("/search?q=rescue").await.assert_ok().text());
+        assert_eq!(result, [1, 3]);
+        app.get("/articles/2").await.assert_not_found();
+        app.get("/articles/1")
+            .await
+            .assert_ok()
+            .assert_see("rescue");
+
+        passages.lock().unwrap().clear();
+        let restarted = with_models(
+            &pool,
+            &directory,
+            TrackedEmbeddings {
+                revision: "v1",
+                passages: Arc::clone(&passages),
+            },
+            Scores(Arc::clone(&scores)),
+        );
+        restarted.boot().await.unwrap();
+        assert!(passages.lock().unwrap().is_empty());
+        let upgraded = with_models(
+            &pool,
+            &directory,
+            TrackedEmbeddings {
+                revision: "v2",
+                passages: Arc::clone(&passages),
+            },
+            Scores(scores),
+        );
+        upgraded.boot().await.unwrap();
+        let mut refreshed = passages.lock().unwrap().clone();
+        refreshed.sort();
+        assert_eq!(refreshed, ["ferry", "rescue"]);
+    }
+
+    struct SlowScores(Arc<AtomicBool>);
+
+    impl Reranker for SlowScores {
+        fn logits(&mut self, _: &str, texts: &[String]) -> anyhow::Result<Vec<f32>> {
+            self.0.store(true, Ordering::SeqCst);
+            std::thread::sleep(Duration::from_millis(1700));
+            Ok(vec![0.0; texts.len()])
+        }
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn slow_reranking_returns_rrf_and_busy_gpu_returns_lexical_results(pool: PgPool) {
+        install(&pool).await;
+        seed_articles(&pool, &[(1, "ship"), (2, "ferry")]).await;
+        let directory = tempfile::tempdir().unwrap();
+        let active = Arc::new(AtomicBool::new(false));
+        let app = with_models(
+            &pool,
+            &directory,
+            Embeddings,
+            SlowScores(Arc::clone(&active)),
+        );
+        app.boot().await.unwrap();
+        let first = async {
+            let response = app.get("/search?q=ferry").await;
+            // BGE has not completed; timeout preserves the complete RRF prefix.
+            assert_eq!(ids(&response.assert_ok().text()), [2, 1]);
+        };
+        let blocked = async {
+            timeout(Duration::from_secs(3), async {
+                while !active.load(Ordering::SeqCst) {
+                    sleep(Duration::from_millis(10)).await;
+                }
+            })
+            .await
+            .unwrap();
+            let start = std::time::Instant::now();
+            let response = app.get("/search?q=ferry").await;
+            assert_eq!(ids(&response.assert_ok().text()), [2]);
+            assert!(start.elapsed() < Duration::from_millis(800));
+        };
+        tokio::join!(first, blocked);
+    }
+
+    fn ids(html: &str) -> Vec<i64> {
+        html.split("href=\"/articles/")
+            .skip(1)
+            .map(|part| part.split_once('"').unwrap().0.parse().unwrap())
+            .collect()
+    }
+
+    fn with_models(
+        pool: &PgPool,
+        directory: &tempfile::TempDir,
+        e5: impl Embedder + 'static,
+        bge: impl Reranker + 'static,
+    ) -> laravel::Application {
+        let path = directory.path().join("ruwordnet.db");
+        if !path.exists() {
+            rusqlite::Connection::open(&path)
+                .unwrap()
+                .execute_batch(
+                    "CREATE TABLE sense(name TEXT, synset_id TEXT);
+                 CREATE TABLE pos_synonymy_relation(left_id TEXT, right_id TEXT);
+                 INSERT INTO sense VALUES ('ЛЕДОКОЛ', '1-N');",
+                )
+                .unwrap();
+        }
+        laravel::Application::configure()
+            .for_testing(env!("CARGO_MANIFEST_DIR"))
+            .with_env("DATABASE_URL", cli::database_url(pool))
+            .with_env("SEARCH_MODE", "hybrid")
+            .with_env("RUWORDNET_DB", path.to_str().unwrap())
+            .with_env(
+                "SEARCH_EMBEDDING_CACHE",
+                directory.path().join("vectors.db").to_str().unwrap(),
+            )
+            .with_providers(|providers| {
+                providers.add(SearchWeb::new(true).with_hybrid_models(e5, bge));
+            })
+            .create()
+    }
+}
