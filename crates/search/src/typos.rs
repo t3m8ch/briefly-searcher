@@ -19,18 +19,14 @@ impl Builder {
         let mut tokenizer = SimpleTokenizer::default();
         let mut stream = tokenizer.token_stream(text);
         while let Some(token) = stream.next() {
-            if !eligible(&token.text) {
+            if !eligible(&token.text, 4..=41) {
                 continue;
             }
             let word = token.text.to_lowercase();
             if !self.seen.insert(word.clone()) {
                 continue;
             }
-            let id = self.vocabulary.words.len();
-            for gram in bigrams(&word) {
-                self.vocabulary.postings.entry(gram).or_default().push(id);
-            }
-            self.vocabulary.words.push(word);
+            self.vocabulary.insert(word);
         }
     }
 
@@ -40,8 +36,16 @@ impl Builder {
 }
 
 impl Vocabulary {
+    fn insert(&mut self, word: String) {
+        let id = self.words.len();
+        for gram in bigrams(&word) {
+            self.postings.entry(gram).or_default().push(id);
+        }
+        self.words.push(word);
+    }
+
     pub fn candidates(&self, word: &str) -> Vec<&str> {
-        if !eligible(word) {
+        if !eligible(word, 5..=40) {
             return Vec::new();
         }
         let word = word.to_lowercase();
@@ -61,21 +65,16 @@ impl Vocabulary {
             .into_iter()
             .filter_map(|(id, overlap)| {
                 let candidate = self.words[id].as_str();
-                (overlap >= minimum && one_edit_away(&letters, candidate))
-                    .then_some((std::cmp::Reverse(overlap), candidate))
+                (overlap >= minimum && one_edit_away(&letters, candidate)).then_some(candidate)
             })
             .collect::<Vec<_>>();
         candidates.sort_unstable();
         candidates
-            .into_iter()
-            .take(8)
-            .map(|(_, word)| word)
-            .collect()
     }
 }
 
-fn eligible(word: &str) -> bool {
-    (5..=40).contains(&word.chars().count()) && word.chars().all(char::is_alphabetic)
+fn eligible(word: &str, length: std::ops::RangeInclusive<usize>) -> bool {
+    length.contains(&word.chars().count()) && word.chars().all(char::is_alphabetic)
 }
 
 fn bigrams(word: &str) -> HashSet<String> {
